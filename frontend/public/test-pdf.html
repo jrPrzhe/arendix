@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Тест генерации PDF</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: white;
+        }
+        .test-button {
+            background: #3498db;
+            color: white;
+            padding: 15px 30px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            margin: 10px;
+            transition: background 0.3s;
+        }
+        .test-button:hover {
+            background: #2980b9;
+        }
+        .test-container {
+            border: 2px solid #ddd;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+        }
+        .status {
+            margin: 10px 0;
+            padding: 10px;
+            border-radius: 4px;
+        }
+        .success {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+        }
+        .error {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+</head>
+<body>
+    <h1>🔧 Тест генерации PDF с jsPDF + html2canvas</h1>
+    
+    <div class="test-container">
+        <h2>📋 Тестовый контент для PDF</h2>
+        <p>Этот блок будет преобразован в PDF при нажатии кнопки ниже.</p>
+        
+        <table style="width: 100%; border-collapse: collapse; margin: 20px 0;">
+            <tr>
+                <th style="border: 1px solid #ddd; padding: 10px; background: #f5f5f5;">Поле</th>
+                <th style="border: 1px solid #ddd; padding: 10px; background: #f5f5f5;">Значение</th>
+            </tr>
+            <tr>
+                <td style="border: 1px solid #ddd; padding: 10px;">Название</td>
+                <td style="border: 1px solid #ddd; padding: 10px;">Тестовый контракт</td>
+            </tr>
+            <tr>
+                <td style="border: 1px solid #ddd; padding: 10px;">Дата</td>
+                <td style="border: 1px solid #ddd; padding: 10px;" id="current-date"></td>
+            </tr>
+            <tr>
+                <td style="border: 1px solid #ddd; padding: 10px;">Статус</td>
+                <td style="border: 1px solid #ddd; padding: 10px;">✅ Готов для тестирования</td>
+            </tr>
+        </table>
+        
+        <div style="background: #f0f8ff; padding: 15px; border-left: 4px solid #007bff; margin: 20px 0;">
+            <h4>📝 Примечание:</h4>
+            <p>Этот тест проверяет корректность работы генерации PDF из HTML контента с использованием современных библиотек jsPDF и html2canvas.</p>
+        </div>
+    </div>
+    
+    <div>
+        <button class="test-button" onclick="generateSimplePDF()">📄 Создать простой PDF</button>
+        <button class="test-button" onclick="generateAdvancedPDF()">🎨 Создать продвинутый PDF</button>
+        <button class="test-button" onclick="generateFromTemplate()">📋 Из шаблона контракта</button>
+    </div>
+    
+    <div id="status"></div>
+    
+    <script>
+        // Устанавливаем текущую дату
+        document.getElementById('current-date').textContent = new Date().toLocaleString('ru-RU');
+        
+        function showStatus(message, isError = false) {
+            const status = document.getElementById('status');
+            status.innerHTML = `<div class="status ${isError ? 'error' : 'success'}">${message}</div>`;
+        }
+        
+        async function generateSimplePDF() {
+            try {
+                showStatus('🔄 Генерирую простой PDF...');
+                
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF();
+                
+                // Добавляем простой текст
+                pdf.text('Тестовый PDF документ', 20, 20);
+                pdf.text('Создан: ' + new Date().toLocaleString('ru-RU'), 20, 30);
+                pdf.text('Статус: ✅ Успешно сгенерирован', 20, 40);
+                
+                // Сохраняем
+                pdf.save('simple-test.pdf');
+                
+                showStatus('✅ Простой PDF успешно создан!');
+                
+            } catch (error) {
+                console.error('Ошибка:', error);
+                showStatus('❌ Ошибка создания простого PDF: ' + error.message, true);
+            }
+        }
+        
+        async function generateAdvancedPDF() {
+            try {
+                showStatus('🔄 Генерирую продвинутый PDF...');
+                
+                const element = document.querySelector('.test-container');
+                
+                // Создаем скриншот элемента
+                const canvas = await html2canvas(element, {
+                    scale: 2,
+                    useCORS: true,
+                    allowTaint: true,
+                    backgroundColor: '#ffffff'
+                });
+                
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF();
+                
+                // Получаем размеры
+                const imgData = canvas.toDataURL('image/png');
+                const imgWidth = 190; // ширина A4 минус отступы
+                const pageHeight = 295; // высота A4 минус отступы
+                const imgHeight = (canvas.height * imgWidth) / canvas.width;
+                
+                // Добавляем изображение
+                pdf.addImage(imgData, 'PNG', 10, 10, imgWidth, imgHeight);
+                
+                // Сохраняем
+                pdf.save('advanced-test.pdf');
+                
+                showStatus('✅ Продвинутый PDF успешно создан!');
+                
+            } catch (error) {
+                console.error('Ошибка:', error);
+                showStatus('❌ Ошибка создания продвинутого PDF: ' + error.message, true);
+            }
+        }
+        
+        async function generateFromTemplate() {
+            try {
+                showStatus('🔄 Генерирую PDF из шаблона контракта...');
+                
+                // Создаем тестовый контент контракта
+                const contractHTML = `
+                    <div style="font-family: Arial, sans-serif; padding: 20px; background: white;">
+                        <div style="text-align: center; margin-bottom: 30px; border-bottom: 2px solid #0056b3; padding-bottom: 15px;">
+                            <h1 style="color: #0056b3; margin: 0;">ДОГОВОР АРЕНДЫ ДЕКОРА № TEST-001</h1>
+                            <p>от «${new Date().toLocaleDateString('ru-RU')}»</p>
+                            <p>г. Москва</p>
+                        </div>
+                        
+                        <p><strong>ИП Тестов Тест Тестович</strong>, именуемое в дальнейшем <strong>«Арендодатель»</strong>, с одной стороны, и</p>
+                        <p><strong>Клиентов Клиент Клиентович</strong>, именуемый(ая) в дальнейшем <strong>«Арендатор»</strong>, с другой стороны,</p>
+                        <p>вместе именуемые <strong>«Стороны»</strong>, заключили настоящий договор о нижеследующем:</p>
+                        
+                        <div style="margin-bottom: 25px;">
+                            <h2 style="color: #0056b3; border-bottom: 1px solid #ddd; padding-bottom: 5px;">1. Предмет договора</h2>
+                            <table style="width: 100%; border-collapse: collapse; margin: 15px 0;">
+                                <tr>
+                                    <th style="border: 1px solid #ccc; padding: 10px; background: #f5f8ff; width: 30%;">Наименование</th>
+                                    <td style="border: 1px solid #ccc; padding: 10px;">Тестовая свадебная арка</td>
+                                </tr>
+                                <tr>
+                                    <th style="border: 1px solid #ccc; padding: 10px; background: #f5f8ff;">Количество дней</th>
+                                    <td style="border: 1px solid #ccc; padding: 10px;">3</td>
+                                </tr>
+                                <tr>
+                                    <th style="border: 1px solid #ccc; padding: 10px; background: #f5f8ff;">Период аренды</th>
+                                    <td style="border: 1px solid #ccc; padding: 10px;">15.08.2024 - 17.08.2024</td>
+                                </tr>
+                            </table>
+                        </div>
+                        
+                        <div style="margin-bottom: 25px;">
+                            <h2 style="color: #0056b3; border-bottom: 1px solid #ddd; padding-bottom: 5px;">2. Стоимость аренды</h2>
+                            <p><strong>2.1.</strong> Стоимость аренды: <strong>15000 ₽</strong></p>
+                            <p><strong>2.2.</strong> Залог: <strong>5000 ₽</strong></p>
+                        </div>
+                        
+                        <div style="margin-top: 40px;">
+                            <div style="display: flex; justify-content: space-between; gap: 20px;">
+                                <div style="flex: 1; border-top: 1px solid #000; padding-top: 5px;">
+                                    <p><strong>Арендодатель</strong></p>
+                                    <p>ИП Тестов Тест Тестович</p>
+                                    <p>Подпись: ___________</p>
+                                </div>
+                                <div style="flex: 1; border-top: 1px solid #000; padding-top: 5px;">
+                                    <p><strong>Арендатор</strong></p>
+                                    <p>Клиентов Клиент Клиентович</p>
+                                    <p>Подпись: ___________</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div style="font-size: 13px; color: #555; font-style: italic; margin-top: 30px; padding: 10px; background: #f9f9f9; border-left: 4px solid #ddd;">
+                            <p><strong>Подтверждение электронной подписи:</strong></p>
+                            <p>Дата и время: ${new Date().toLocaleString('ru-RU')}</p>
+                            <p>Подписано через платформу: АрендаДекор</p>
+                        </div>
+                    </div>
+                `;
+                
+                // Создаем временный элемент
+                const tempDiv = document.createElement('div');
+                tempDiv.innerHTML = contractHTML;
+                tempDiv.style.position = 'absolute';
+                tempDiv.style.left = '-9999px';
+                tempDiv.style.width = '800px';
+                tempDiv.style.backgroundColor = 'white';
+                document.body.appendChild(tempDiv);
+                
+                // Ждем рендеринга
+                await new Promise(resolve => setTimeout(resolve, 100));
+                
+                // Создаем скриншот
+                const canvas = await html2canvas(tempDiv, {
+                    scale: 2,
+                    useCORS: true,
+                    allowTaint: true,
+                    backgroundColor: '#ffffff'
+                });
+                
+                // Удаляем временный элемент
+                document.body.removeChild(tempDiv);
+                
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF();
+                
+                // Рассчитываем размеры
+                const pdfWidth = pdf.internal.pageSize.getWidth();
+                const pdfHeight = pdf.internal.pageSize.getHeight();
+                const imgWidth = canvas.width;
+                const imgHeight = canvas.height;
+                
+                const ratio = Math.min(pdfWidth / imgWidth, pdfHeight / imgHeight);
+                const scaledWidth = imgWidth * ratio;
+                const scaledHeight = imgHeight * ratio;
+                
+                const x = (pdfWidth - scaledWidth) / 2;
+                const y = (pdfHeight - scaledHeight) / 2;
+                
+                // Добавляем изображение
+                const imgData = canvas.toDataURL('image/PNG', 0.95);
+                pdf.addImage(imgData, 'PNG', x, y, scaledWidth, scaledHeight);
+                
+                // Сохраняем
+                pdf.save('contract-template-test.pdf');
+                
+                showStatus('✅ PDF из шаблона контракта успешно создан!');
+                
+            } catch (error) {
+                console.error('Ошибка:', error);
+                showStatus('❌ Ошибка создания PDF из шаблона: ' + error.message, true);
+            }
+        }
+    </script>
+</body>
+</html>

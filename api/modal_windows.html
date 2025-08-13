@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Модальное окно — UX/UI 2025</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    /* Общие стили */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: 'Inter', Arial, sans-serif;
+      transition: background-color 0.3s ease, color 0.3s ease;
+    }
+
+    body {
+      background-color: #f8f8f8;
+      color: #222;
+      line-height: 1.6;
+      font-size: 16px;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+
+    /* Тёмная тема */
+    body.dark-mode {
+      background-color: #121212;
+      color: #e0e0e0;
+    }
+
+    /* Переключатель темы */
+    .theme-toggle-container {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+    }
+
+    .theme-toggle {
+      position: relative;
+      width: 50px;
+      height: 24px;
+      background: #ccc;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: background 0.3s ease;
+    }
+
+    .theme-toggle::before {
+      content: '';
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      top: 2px;
+      left: 2px;
+      background: white;
+      transition: transform 0.3s ease;
+    }
+
+    body.dark-mode .theme-toggle {
+      background: #444;
+    }
+
+    body.dark-mode .theme-toggle::before {
+      transform: translateX(26px);
+      background: #fff;
+    }
+
+    /* Модальное окно */
+    .modal {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: rgba(0, 0, 0, 0.6);
+      z-index: 9999;
+      opacity: 0;
+      visibility: hidden;
+      animation: fadeIn 0.3s ease forwards;
+    }
+
+    .modal.show {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .modal.hide {
+      animation: fadeOut 0.3s ease forwards;
+    }
+
+    .modal-content {
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+      max-width: 600px;
+      width: 100%;
+      padding: 24px;
+      transform: scale(0.95);
+      animation: growIn 0.3s ease forwards;
+      min-height: 480px; /* Фиксированная минимальная высота */
+      display: flex;
+      flex-direction: column;
+    }
+
+    body.dark-mode .modal-content {
+      background: #1e1e1e;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+    }
+
+    /* Анимации */
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    @keyframes fadeOut {
+      from { opacity: 1; }
+      to { opacity: 0; }
+    }
+
+    @keyframes growIn {
+      from { transform: scale(0.95); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    @keyframes shrinkOut {
+      from { transform: scale(1); opacity: 1; }
+      to { transform: scale(0.95); opacity: 0; }
+    }
+
+    .modal.hide .modal-content {
+      animation: shrinkOut 0.3s ease forwards;
+    }
+
+    /* Заголовок */
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+    }
+
+    .modal-title {
+      font-size: 20px;
+      font-weight: 600;
+      color: #222;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 400px;
+    }
+
+    body.dark-mode .modal-title {
+      color: #e0e0e0;
+    }
+
+    .close-button {
+      cursor: pointer;
+      font-size: 24px;
+      color: #999;
+    }
+
+    .close-button:hover {
+      color: #666;
+    }
+
+    body.dark-mode .close-button {
+      color: #aaa;
+    }
+
+    body.dark-mode .close-button:hover {
+      color: #ccc;
+    }
+
+    /* Вкладки */
+    .tab-container {
+      display: flex;
+      border-bottom: 1px solid #e0e0e0;
+      margin-bottom: 16px;
+    }
+
+    body.dark-mode .tab-container {
+      border-bottom: 1px solid #444;
+    }
+
+    .tab {
+      padding: 8px 16px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      color: #666;
+    }
+
+    .tab.active {
+      border-bottom: 2px solid #005AFF;
+      color: #005AFF;
+    }
+
+    body.dark-mode .tab {
+      color: #aaa;
+    }
+
+    body.dark-mode .tab.active {
+      color: #4d90ff;
+    }
+
+    /* Контент вкладок */
+    .tab-content {
+      display: none;
+      flex: 1;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .tab-content.active {
+      display: block;
+    }
+
+    /* Информационные строки */
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      font-size: 14px;
+    }
+
+    .info-label {
+      color: #666;
+      font-weight: 500;
+      flex: 1;
+    }
+
+    .info-value {
+      color: #222;
+      text-align: right;
+      flex: 1;
+    }
+
+    body.dark-mode .info-label {
+      color: #aaa;
+    }
+
+    body.dark-mode .info-value {
+      color: #e0e0e0;
+    }
+
+    /* Статусы */
+    .status-badge {
+      padding: 4px 8px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-block;
+    }
+
+    .status-success {
+      background-color: #d4edda;
+      color: #155724;
+    }
+
+    body.dark-mode .status-success {
+      background-color: #2d7a4c;
+      color: #c3e6cb;
+    }
+
+    /* Действия */
+    .actions {
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid #e0e0e0;
+    }
+
+    body.dark-mode .actions {
+      border-top: 1px solid #444;
+    }
+
+    .action-btn {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      margin-right: 8px;
+    }
+
+    .btn-view {
+      background-color: #005AFF;
+      color: white;
+    }
+
+    .btn-download {
+      background-color: #26B04C;
+      color: white;
+    }
+
+    .action-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+
+    body.dark-mode .action-btn:hover {
+      box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+    }
+
+    /* Дата подтверждения */
+    .date-info {
+      font-size: 13px;
+      color: #666;
+      margin-top: 12px;
+    }
+
+    body.dark-mode .date-info {
+      color: #aaa;
+    }
+
+    /* Договор аренды */
+    .contract-section {
+      margin-top: 24px;
+      border-top: 1px solid #e0e0e0;
+      padding-top: 16px;
+    }
+
+    body.dark-mode .contract-section {
+      border-top: 1px solid #444;
+    }
+
+    .contract-header {
+      font-size: 16px;
+      margin-bottom: 12px;
+      color: #222;
+    }
+
+    body.dark-mode .contract-header {
+      color: #e0e0e0;
+    }
+
+    .contract-status {
+      font-size: 14px;
+      color: #666;
+    }
+
+    body.dark-mode .contract-status {
+      color: #aaa;
+    }
+  </style>
+</head>
+<body>
+  <!-- Переключатель темы -->
+  <div class="theme-toggle-container">
+    <span>Светлая</span>
+    <div class="theme-toggle" onclick="toggleTheme()"></div>
+    <span>Тёмная</span>
+  </div>
+
+  <!-- Модальное окно -->
+  <div class="modal show">
+    <div class="modal-content">
+      <!-- Заголовок -->
+      <div class="modal-header">
+        <h2 class="modal-title">Заказ №64375408-02d9-4263-bbb9-b6340ad54bd7</h2>
+        <span class="close-button" onclick="closeModal()">×</span>
+      </div>
+
+      <!-- Вкладки -->
+      <div class="tab-container">
+        <div class="tab active" onclick="showTab('main')">Основная информация</div>
+        <div class="tab" onclick="showTab('financial')">Финансовая информация</div>
+      </div>
+
+      <!-- Основная информация -->
+      <div id="main" class="tab-content active">
+        <div class="info-row">
+          <div class="info-label">Статус:</div>
+          <div class="info-value"><span class="status-badge status-success">Подтверждён</span></div>
+        </div>
+        <div class="info-row">
+          <div class="info-label">Товар:</div>
+          <div class="info-value">йцу</div>
+        </div>
+        <div class="info-row">
+          <div class="info-label">Дата создания:</div>
+          <div class="info-value">11 августа 2025 г. в 21:04</div>
+        </div>
+        <div class="info-row">
+          <div class="info-label">Период аренды:</div>
+          <div class="info-value">13.08.2025 - 22.08.2025</div>
+        </div>
+        <div class="info-row">
+          <div class="info-label">Количество дней:</div>
+          <div class="info-value">9 дней</div>
+        </div>
+      </div>
+
+      <!-- Финансовая информация -->
+      <div id="financial" class="tab-content">
+        <div class="info-row">
+          <div class="info-label">Цена за день:</div>
+          <div class="info-value">123 ₽</div>
+        </div>
+        <div class="info-row">
+          <div class="info-label">Общая сумма:</div>
+          <div class="info-value">1 107 ₽</div>
+        </div>
+        <div class="info-row">
+          <div class="info-label">Сумма залога:</div>
+          <div class="info-value">0 ₽</div>
+        </div>
+      </div>
+
+      <!-- Договор аренды -->
+      <div class="contract-section">
+        <h3 class="contract-header">Договор аренды</h3>
+        <div class="info-row">
+          <div class="info-label">Статус клиента:</div>
+          <div class="info-value">
+            <span class="status-badge status-success">Подписан</span>
+            <small class="contract-status">(11.08.2025, 21:05:28)</small>
+          </div>
+        </div>
+        <div class="info-row">
+          <div class="info-label">Статус продавца:</div>
+          <div class="info-value">
+            <span class="status-badge status-success">Подписан</span>
+            <small class="contract-status">(11.08.2025, 21:22:19)</small>
+          </div>
+        </div>
+      </div>
+
+      <!-- Действия -->
+      <div class="actions">
+        <button class="action-btn btn-view">Просмотреть договор</button>
+        <button class="action-btn btn-download">Скачать PDF</button>
+      </div>
+
+      <!-- Дата подтверждения -->
+      <div class="date-info">
+        Дата подтверждения: 11 августа 2025 г. в 21:22
+      </div>
+    </div>
+  </div>
+
+  <!-- JavaScript -->
+  <script>
+    function closeModal() {
+      const modal = document.querySelector('.modal');
+      modal.classList.remove('show');
+      modal.classList.add('hide');
+
+      setTimeout(() => {
+        modal.remove();
+      }, 300);
+    }
+
+    function showTab(tabName) {
+      document.querySelectorAll('.tab').forEach(tab => {
+        tab.classList.remove('active');
+      });
+      document.querySelectorAll('.tab-content').forEach(content => {
+        content.classList.remove('active');
+      });
+
+      // Активируем нужную вкладку
+      if (tabName === 'main') {
+        document.querySelector('.tab:nth-child(1)').classList.add('active');
+        document.getElementById('main').classList.add('active');
+      } else {
+        document.querySelector('.tab:nth-child(2)').classList.add('active');
+        document.getElementById('financial').classList.add('active');
+      }
+    }
+
+    function toggleTheme() {
+      document.body.classList.toggle('dark-mode');
+      localStorage.setItem('darkMode', document.body.classList.contains('dark-mode'));
+    }
+
+    window.onload = () => {
+      const darkMode = localStorage.getItem('darkMode') === 'true';
+      if (darkMode) {
+        document.body.classList.add('dark-mode');
+      }
+    };
+  </script>
+</body>
+</html>

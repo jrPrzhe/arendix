@@ -1,0 +1,12 @@
+-- Добавление новых типов действий администратора
+ALTER TYPE admin_action_type ADD VALUE 'create_user';
+ALTER TYPE admin_action_type ADD VALUE 'update_user';
+ALTER TYPE admin_action_type ADD VALUE 'delete_user';
+ALTER TYPE admin_action_type ADD VALUE 'change_user_status';
+ALTER TYPE admin_action_type ADD VALUE 'create_category';
+ALTER TYPE admin_action_type ADD VALUE 'update_category';
+ALTER TYPE admin_action_type ADD VALUE 'delete_category';
+ALTER TYPE admin_action_type ADD VALUE 'moderate_product';
+ALTER TYPE admin_action_type ADD VALUE 'update_product';
+ALTER TYPE admin_action_type ADD VALUE 'delete_product';
+ALTER TYPE admin_action_type ADD VALUE 'create_chat'; 

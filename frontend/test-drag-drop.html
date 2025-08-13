@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Тест Drag & Drop</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background: #f8fafc;
+        }
+        .container {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 20px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .column {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            min-height: 300px;
+            border-top: 4px solid #6b7280;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+        }
+        .column.draft { border-top-color: #6b7280; }
+        .column.pending { border-top-color: #f59e0b; }
+        .column.confirmed { border-top-color: #10b981; }
+        .column.completed { border-top-color: #059669; }
+        
+        .card {
+            background: white;
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 10px;
+            cursor: grab;
+            user-select: none;
+            transition: all 0.3s ease;
+        }
+        .card:hover {
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            transform: translateY(-2px);
+        }
+        .card:active {
+            cursor: grabbing;
+        }
+        .column.droppable {
+            background: #f8fafc;
+            border: 2px dashed #cbd5e1;
+        }
+        .status {
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #374151;
+        }
+        .dragging {
+            opacity: 0.5;
+        }
+    </style>
+</head>
+<body>
+    <h1>Тест Drag & Drop функциональности</h1>
+    <p>Попробуйте перетащить карточки между колонками</p>
+    
+    <div class="container">
+        <div class="column draft" data-status="draft">
+            <div class="status">Черновики</div>
+            <div class="card" draggable="true" data-id="1">
+                <strong>Заказ №000001</strong><br>
+                Тестовый товар<br>
+                Статус: Черновик
+            </div>
+        </div>
+        
+        <div class="column pending" data-status="pending">
+            <div class="status">Ожидают</div>
+            <div class="card" draggable="true" data-id="2">
+                <strong>Заказ №000002</strong><br>
+                Другой товар<br>
+                Статус: Ожидает
+            </div>
+        </div>
+        
+        <div class="column confirmed" data-status="confirmed">
+            <div class="status">Подтверждённые</div>
+        </div>
+        
+        <div class="column completed" data-status="completed">
+            <div class="status">Завершённые</div>
+        </div>
+    </div>
+
+    <script>
+        let draggedElement = null;
+
+        // Обработчики для карточек
+        document.querySelectorAll('.card').forEach(card => {
+            card.addEventListener('dragstart', (e) => {
+                console.log('Drag start:', card.dataset.id);
+                draggedElement = card;
+                card.classList.add('dragging');
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/html', card.outerHTML);
+            });
+
+            card.addEventListener('dragend', (e) => {
+                console.log('Drag end');
+                card.classList.remove('dragging');
+                draggedElement = null;
+            });
+        });
+
+        // Обработчики для колонок
+        document.querySelectorAll('.column').forEach(column => {
+            column.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                column.classList.add('droppable');
+            });
+
+            column.addEventListener('dragleave', (e) => {
+                if (!column.contains(e.relatedTarget)) {
+                    column.classList.remove('droppable');
+                }
+            });
+
+            column.addEventListener('drop', (e) => {
+                e.preventDefault();
+                column.classList.remove('droppable');
+                
+                if (draggedElement) {
+                    const sourceStatus = draggedElement.closest('.column').dataset.status;
+                    const targetStatus = column.dataset.status;
+                    
+                    console.log(`Перетаскивание с ${sourceStatus} в ${targetStatus}`);
+                    
+                    // Перемещаем карточку
+                    column.appendChild(draggedElement);
+                    
+                    // Показываем уведомление
+                    alert(`Карточка перемещена из "${sourceStatus}" в "${targetStatus}"`);
+                }
+            });
+        });
+    </script>
+</body>
+</html> 
