@@ -33,7 +33,8 @@ router.get('/', async (req, res) => {
       search = '',
       category = '',
       status = 'active',
-      seller_id = ''
+      seller_id = '',
+      cityId = ''
     } = req.query;
 
     const offset = (page - 1) * limit;
@@ -67,10 +68,14 @@ router.get('/', async (req, res) => {
         u.first_name,
         u.last_name,
         u.email as seller_email,
-        u.phone as seller_phone
+        u.phone as seller_phone,
+        city.name as seller_city,
+        city.region as seller_region
       FROM products p
       LEFT JOIN categories c ON p.category_id = c.id
       LEFT JOIN users u ON p.seller_id = u.id
+      LEFT JOIN seller_store_settings sss ON u.id = sss.seller_id
+      LEFT JOIN cities city ON sss.city_id = city.id
       WHERE p.status = $1
     `;
     
@@ -102,6 +107,13 @@ router.get('/', async (req, res) => {
       baseQuery += ` AND p.seller_id = $${paramIndex}`;
       countQuery += ` AND p.seller_id = $${paramIndex}`;
       queryParams.push(seller_id);
+      paramIndex++;
+    }
+
+    if (cityId) {
+      baseQuery += ` AND EXISTS (SELECT 1 FROM seller_store_settings sss WHERE sss.seller_id = p.seller_id AND sss.city_id = $${paramIndex})`;
+      countQuery += ` AND EXISTS (SELECT 1 FROM seller_store_settings sss WHERE sss.seller_id = p.seller_id AND sss.city_id = $${paramIndex})`;
+      queryParams.push(cityId);
       paramIndex++;
     }
 
@@ -183,6 +195,8 @@ router.get('/:id', autoProductViewTracker, async (req, res) => {
         u.last_name,
         u.email as seller_email,
         u.phone as seller_phone,
+        city.name as seller_city,
+        city.region as seller_region,
         (
           SELECT pi.${colForPrimary}
           FROM product_images pi
@@ -193,6 +207,8 @@ router.get('/:id', autoProductViewTracker, async (req, res) => {
       FROM products p
       LEFT JOIN categories c ON p.category_id = c.id
       LEFT JOIN users u ON p.seller_id = u.id
+      LEFT JOIN seller_store_settings sss ON u.id = sss.seller_id
+      LEFT JOIN cities city ON sss.city_id = city.id
       WHERE p.id = $1 AND p.status = 'active'
     `, [id]);
 

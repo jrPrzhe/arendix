@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
+import { apiUtils } from '../utils/api';
 
 const ModalOverlay = styled.div`
   position: fixed;
@@ -242,7 +243,7 @@ const ProductEditModal = ({ product, isOpen, onClose, onSave }) => {
         onClose();
       }, 1500);
     } catch (error) {
-      setError(error.message || 'Ошибка при обновлении товара');
+      setError(apiUtils.handleError(error).message || 'Ошибка при обновлении товара');
     } finally {
       setLoading(false);
     }

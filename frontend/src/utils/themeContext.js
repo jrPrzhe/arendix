@@ -13,8 +13,23 @@ export const useTheme = () => {
 export const ThemeProvider = ({ children }) => {
   const [isDark, setIsDark] = useState(() => {
     const saved = localStorage.getItem('theme');
-    return saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    // Если есть сохраненная тема, используем её, иначе по умолчанию темная
+    if (saved) {
+      return saved === 'dark';
+    }
+    // По умолчанию темная тема
+    return true;
   });
+
+  // Инициализация темы при первом запуске
+  useEffect(() => {
+    const saved = localStorage.getItem('theme');
+    if (!saved) {
+      // Если тема не была сохранена ранее, устанавливаем темную по умолчанию
+      localStorage.setItem('theme', 'dark');
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+  }, []);
 
   useEffect(() => {
     localStorage.setItem('theme', isDark ? 'dark' : 'light');

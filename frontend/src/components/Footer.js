@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import styled from 'styled-components';
 import { 
@@ -10,6 +10,7 @@ import {
   FaEnvelope,
   FaMapMarkerAlt
 } from 'react-icons/fa';
+import { categoriesAPI } from '../utils/api';
 
 const FooterContainer = styled.footer`
   background: var(--bg-secondary);
@@ -155,6 +156,33 @@ const NewsletterButton = styled.button`
 `;
 
 function Footer() {
+  const [categories, setCategories] = useState([]);
+
+  useEffect(() => {
+    const fetchCategories = async () => {
+      try {
+        const response = await categoriesAPI.getCategories();
+        if (response.data.success) {
+          // Берем первые 6 категорий для отображения в Footer
+          setCategories(response.data.categories.slice(0, 6));
+        }
+      } catch (error) {
+        console.error('Ошибка загрузки категорий для Footer:', error);
+        // Fallback: показываем основные категории
+        setCategories([
+          { id: 'wedding', name: 'Свадебный декор', slug: 'wedding-decor' },
+          { id: 'photo', name: 'Фотозоны', slug: 'photo-zones' },
+          { id: 'lighting', name: 'Освещение', slug: 'lighting' },
+          { id: 'furniture', name: 'Мебель', slug: 'furniture' },
+          { id: 'tableware', name: 'Посуда', slug: 'tableware' },
+          { id: 'textiles', name: 'Текстиль', slug: 'textiles' }
+        ]);
+      }
+    };
+
+    fetchCategories();
+  }, []);
+
   const handleNewsletterSubmit = (e) => {
     e.preventDefault();
     // Логика подписки на рассылку
@@ -165,7 +193,7 @@ function Footer() {
     <FooterContainer>
       <FooterContent>
         <FooterSection>
-          <h3>Arenda</h3>
+          <h3>Arendix</h3>
           <p style={{ color: '#d1d5db', lineHeight: '1.6' }}>
             Платформа для аренды декоративных элементов. 
             Соединяем продавцов и клиентов для создания незабываемых событий.
@@ -189,12 +217,14 @@ function Footer() {
         <FooterSection>
           <h3>Категории</h3>
           <ul>
-            <li><Link to="/category/wedding">Свадебный декор</Link></li>
-            <li><Link to="/category/photo-zones">Фотозоны</Link></li>
-            <li><Link to="/category/lighting">Освещение</Link></li>
-            <li><Link to="/category/furniture">Мебель</Link></li>
-            <li><Link to="/category/tableware">Посуда</Link></li>
-            <li><Link to="/category/textiles">Текстиль</Link></li>
+            <li><Link to="/categories">Все категории</Link></li>
+            {categories.map((category) => (
+              <li key={category.id}>
+                <Link to={`/categories/${category.id}`}>
+                  {category.name}
+                </Link>
+              </li>
+            ))}
           </ul>
         </FooterSection>
 
@@ -242,7 +272,7 @@ function Footer() {
       </FooterContent>
 
       <FooterBottom>
-        <p>&copy; 2024 Arenda. Все права защищены.</p>
+        <p>&copy; 2024 Arendix. Все права защищены.</p>
       </FooterBottom>
     </FooterContainer>
   );

@@ -13,7 +13,7 @@ const ModalOverlay = styled.div`
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  z-index: 10000;
   backdrop-filter: blur(4px);
 `;
 
@@ -243,17 +243,21 @@ const ContractModal = ({
   const [agreed, setAgreed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [existingContract, setExistingContract] = useState(null);
+  const [contractTemplate, setContractTemplate] = useState(null);
+  const [templateLoading, setTemplateLoading] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
       setAgreed(false);
-      // Загружаем существующий договор для всех режимов
+      // Загружаем существующий договор и шаблон для всех режимов
       if (booking) {
         console.log('🔄 Loading contract for mode:', mode);
         loadExistingContract();
+        loadContractTemplate();
       } else {
         console.log('🔄 No booking provided');
         setExistingContract(null);
+        setContractTemplate(null);
       }
     }
   }, [isOpen, mode, booking]);
@@ -310,6 +314,95 @@ const ContractModal = ({
     }
   };
 
+  const loadContractTemplate = async () => {
+    try {
+      setTemplateLoading(true);
+      
+      // Пытаемся определить тип доставки из booking данных
+      // Приоритет: contract_type -> delivery_type -> deliveryType -> fallback to pickup
+      const deliveryType = booking.contract_type || booking.delivery_type || booking.deliveryType || 'pickup';
+      console.log('🚚 Detected delivery type:', deliveryType, '(from booking data:', {
+        contract_type: booking.contract_type,
+        delivery_type: booking.delivery_type,
+        deliveryType: booking.deliveryType
+      }, ')');
+      
+      // Сначала пытаемся использовать публичный endpoint
+      try {
+        console.log('🔍 Загружаем шаблон через публичный endpoint для типа:', deliveryType);
+        const publicResponse = await fetch(`/api/contract-templates/by-delivery-type/${deliveryType}`, {
+          headers: {
+            'Content-Type': 'application/json'
+          }
+        });
+        
+        console.log('📡 Ответ публичного endpoint:', {
+          status: publicResponse.status,
+          ok: publicResponse.ok,
+          statusText: publicResponse.statusText
+        });
+        
+        if (publicResponse.ok) {
+          const publicData = await publicResponse.json();
+          console.log('📄 Данные от публичного endpoint:', publicData);
+          
+          if (publicData.success && publicData.template) {
+            setContractTemplate(publicData.template);
+            console.log('✅ Contract template loaded via public endpoint:', publicData.template.name, '(', publicData.template.template_type, ')');
+            return;
+          } else {
+            console.log('⚠️ Public endpoint success=false or no template:', publicData);
+          }
+        } else {
+          const errorText = await publicResponse.text();
+          console.log('⚠️ Public endpoint failed:', publicResponse.status, errorText, '- trying auth endpoint');
+        }
+      } catch (publicError) {
+        console.log('⚠️ Public endpoint error:', publicError.message, '- trying auth endpoint');
+      }
+      
+      // Если публичный endpoint не сработал, используем авторизованный
+      const token = localStorage.getItem('token');
+      if (!token) {
+        console.error('❌ No auth token available and public endpoint failed');
+        return;
+      }
+      
+      console.log('🔐 Пробуем авторизованный endpoint для booking:', booking.id);
+      const response = await fetch(`/api/bookings/${booking.id}/contract/template`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      console.log('📡 Ответ авторизованного endpoint:', {
+        status: response.status,
+        ok: response.ok,
+        statusText: response.statusText
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        console.log('📄 Данные от авторизованного endpoint:', data);
+        
+        if (data.success && data.template) {
+          setContractTemplate(data.template);
+          console.log('✅ Contract template loaded via auth endpoint:', data.template.name, '(', data.template.template_type, ')');
+        } else {
+          console.error('❌ Auth endpoint success=false or no template:', data);
+        }
+      } else {
+        const errorText = await response.text();
+        console.error('❌ HTTP error loading template:', response.status, errorText);
+      }
+    } catch (error) {
+      console.error('❌ Error loading contract template:', error);
+    } finally {
+      setTemplateLoading(false);
+    }
+  };
+
   if (!isOpen || !booking) return null;
 
   const contractNumber = `ДОГ-${booking.id.toString().padStart(6, '0')}`;
@@ -317,12 +410,39 @@ const ContractModal = ({
   
   // Функция для формирования данных договора
   const getContractData = () => {
+    // Добавляем отладочную информацию для подписей
+    console.log('🔍 Данные подписей в booking:', {
+      client_agreement_accepted: booking.client_agreement_accepted,
+      client_agreement_accepted_at: booking.client_agreement_accepted_at,
+      seller_agreement_accepted: booking.seller_agreement_accepted,
+      seller_agreement_accepted_at: booking.seller_agreement_accepted_at,
+      mode: mode,
+      agreed: agreed
+    });
+    
     const baseData = {
       Номер_договора: contractNumber,
       Дата_подписания_ДД_ММ_ГГГГ: contractDate,
       Город_подписания: 'Москва',
-      ФИО_Арендодателя_или_НаименованиеЮЛ: `${booking.seller_first_name || 'Не указано'} ${booking.seller_last_name || ''}`.trim() || 'Не указано',
-      ФИО_Арендатора: `${booking.client_first_name || 'Не указано'} ${booking.client_last_name || ''}`.trim() || 'Не указано',
+      // Используем актуальные данные из базы или сохраненные данные
+      ФИО_Арендодателя_или_НаименованиеЮЛ: (() => {
+        // Сначала пытаемся получить из сохраненных данных
+        const savedName = booking.client_contract_data?.['ФИО_Арендодателя_или_НаименованиеЮЛ'] || 
+                         booking.seller_contract_data?.['ФИО_Арендодателя_или_НаименованиеЮЛ'];
+        if (savedName && savedName !== 'Не указано') return savedName;
+        
+        // Иначе формируем из данных профиля
+        return `${booking.seller_first_name || 'Не указано'} ${booking.seller_last_name || ''}`.trim() || 'Не указано';
+      })(),
+      ФИО_Арендатора: (() => {
+        // Сначала пытаемся получить из сохраненных данных
+        const savedName = booking.client_contract_data?.['ФИО_Арендатора'] || 
+                         booking.seller_contract_data?.['ФИО_Арендатора'];
+        if (savedName && savedName !== 'Не указано') return savedName;
+        
+        // Иначе формируем из данных профиля
+        return `${booking.client_first_name || 'Не указано'} ${booking.client_last_name || ''}`.trim() || 'Не указано';
+      })(),
       Название_декора: booking.product_title || 'Не указано',
       Количество: booking.quantity || 1,
       Количество_суток: booking.total_days || 0,
@@ -331,14 +451,42 @@ const ContractModal = ({
       Сумма_аренды: booking.total_amount || 0,
       Сумма_аренды_прописью: `${numberToWords(booking.total_amount || 0)} рублей`,
       Сумма_залога: booking.deposit_amount || 0,
-      Название_платформы: 'Arenda',
+      Название_платформы: 'Arendix',
       Email_Арендодателя: booking.seller_email || 'Не указано',
       Email_Арендатора: booking.client_email || 'Не указано',
-      // Используем существующие данные согласия, если они есть
-      Согласие_клиента: existingContract?.clientAgreed ? 'СОГЛАСЕН' : (mode === 'client' && agreed ? 'СОГЛАСЕН' : 'НЕ СОГЛАСЕН'),
-      Согласие_продавца: existingContract?.sellerAgreed ? 'СОГЛАСЕН' : (mode === 'seller' && agreed ? 'СОГЛАСЕН' : 'НЕ СОГЛАСЕН'),
-      Дата_согласия_клиента: existingContract?.clientAgreedAt ? new Date(existingContract.clientAgreedAt).toLocaleString('ru-RU') : (mode === 'client' && agreed ? new Date().toLocaleString('ru-RU') : 'Не подписан'),
-      Дата_согласия_продавца: existingContract?.sellerAgreedAt ? new Date(existingContract.sellerAgreedAt).toLocaleString('ru-RU') : (mode === 'seller' && agreed ? new Date().toLocaleString('ru-RU') : 'Не подписан'),
+      // Объединяем данные подписей из обеих версий контракта и статусов в БД
+      Согласие_клиента: (() => {
+        // Проверяем все источники данных для клиента
+        if (booking.client_contract_data?.['Согласие_клиента'] === 'СОГЛАСЕН') return 'СОГЛАСЕН';
+        if (booking.seller_contract_data?.['Согласие_клиента'] === 'СОГЛАСЕН') return 'СОГЛАСЕН';
+        if (booking.client_agreement_accepted) return 'СОГЛАСЕН';
+        if (mode === 'client' && agreed) return 'СОГЛАСЕН';
+        return 'НЕ СОГЛАСЕН';
+      })(),
+      Согласие_продавца: (() => {
+        // Проверяем все источники данных для продавца
+        if (booking.seller_contract_data?.['Согласие_продавца'] === 'СОГЛАСЕН') return 'СОГЛАСЕН';
+        if (booking.client_contract_data?.['Согласие_продавца'] === 'СОГЛАСЕН') return 'СОГЛАСЕН';
+        if (booking.seller_agreement_accepted) return 'СОГЛАСЕН';
+        if (mode === 'seller' && agreed) return 'СОГЛАСЕН';
+        return 'НЕ СОГЛАСЕН';
+      })(),
+      Дата_согласия_клиента: (() => {
+        // Проверяем все источники данных для даты клиента
+        if (booking.client_contract_data?.['Дата_согласия_клиента']) return booking.client_contract_data['Дата_согласия_клиента'];
+        if (booking.seller_contract_data?.['Дата_согласия_клиента']) return booking.seller_contract_data['Дата_согласия_клиента'];
+        if (booking.client_agreement_accepted_at) return new Date(booking.client_agreement_accepted_at).toLocaleString('ru-RU');
+        if (mode === 'client' && agreed) return new Date().toLocaleString('ru-RU');
+        return 'Не подписан';
+      })(),
+      Дата_согласия_продавца: (() => {
+        // Проверяем все источники данных для даты продавца
+        if (booking.seller_contract_data?.['Дата_согласия_продавца']) return booking.seller_contract_data['Дата_согласия_продавца'];
+        if (booking.client_contract_data?.['Дата_согласия_продавца']) return booking.client_contract_data['Дата_согласия_продавца'];
+        if (booking.seller_agreement_accepted_at) return new Date(booking.seller_agreement_accepted_at).toLocaleString('ru-RU');
+        if (mode === 'seller' && agreed) return new Date().toLocaleString('ru-RU');
+        return 'Не подписан';
+      })(),
       // Дополнительные поля для полного договора
       ФИО_представителя_если_ЮЛ: `${booking.seller_first_name || 'Не указано'} ${booking.seller_last_name || ''}`.trim() || 'Не указано',
       Устав_Доверенность: 'действующий от своего имени',
@@ -356,7 +504,16 @@ const ContractModal = ({
       Адрес_возврата: 'г. Москва',
       Способ_возврата: 'Лично',
       Сумма_предоплаты: Math.round((booking.total_amount || 0) * 0.3),
-      Штраф_за_сутки: Math.round((booking.total_amount || 0) / (booking.total_days || 1) * 0.5),
+      Штраф_за_сутки: (() => {
+        // Сначала проверяем сохраненные данные
+        const savedPenalty = booking.client_contract_data?.['Штраф_за_сутки'] || 
+                           booking.seller_contract_data?.['Штраф_за_сутки'];
+        if (savedPenalty && savedPenalty > 0) return savedPenalty;
+        
+        // Иначе рассчитываем: используем daily_rate или рассчитываем из общей суммы
+        const dailyRate = booking.daily_rate || booking.product_price || ((booking.total_amount || 0) / (booking.total_days || 1));
+        return Math.round(dailyRate * 0.5) || 0;
+      })(),
       ИНН_Арендодателя: '000000000000',
       Адрес_Арендодателя: 'г. Москва',
       Телефон_Арендодателя: booking.seller_phone || '+7 (000) 000-00-00',
@@ -456,88 +613,43 @@ const ContractModal = ({
   const handleDownloadPDF = async () => {
     try {
       console.log('📄 Генерирую PDF контракта...');
+      console.log('📋 Booking данные:', booking);
+      console.log('🏷️ Mode:', mode);
+      console.log('✅ Agreed:', agreed);
       
       // Получаем актуальные данные договора
       const currentContractData = getContractData();
+      console.log('📊 Contract данные:', currentContractData);
       
-      // Загружаем полный шаблон из файла
-      const fullTemplate = `<!DOCTYPE html>
+      // Используем загруженный шаблон для PDF
+      const templateForPdf = contractTemplate?.html_content || defaultContractTemplate;
+      // Заменяем плейсхолдеры в шаблоне на реальные данные
+      const filledTemplate = replacePlaceholders(templateForPdf);
+      console.log('📋 Заполненный HTML шаблон:', filledTemplate);
+      console.log('📄 Используем шаблон:', contractTemplate?.name || 'Шаблон по умолчанию');
+      
+      // Генерируем PDF с помощью новой утилиты
+      const fileName = `Договор_${currentContractData.Номер_договора}_${currentContractData.Дата_подписания_ДД_ММ_ГГГГ.replace(/\./g, '-')}`;
+      await generateContractPDF(
+        currentContractData,
+        filledTemplate,
+        fileName
+      );
+      
+      console.log('✅ PDF контракта сгенерирован успешно!');
+      
+    } catch (error) {
+      console.error('❌ Ошибка при создании PDF:', error);
+      alert('Ошибка при создании PDF файла: ' + error.message);
+    }
+  };
+
+  const defaultContractTemplate = `<!DOCTYPE html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Договор аренды декора</title>
-  <style>
-    body {
-      font-family: 'Segoe UI', Arial, sans-serif;
-      line-height: 1.6;
-      color: #333;
-      max-width: 800px;
-      margin: 40px auto;
-      padding: 20px;
-      background: #fff;
-      border: 1px solid #e0e0e0;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-    }
-    .header {
-      text-align: center;
-      margin-bottom: 30px;
-      border-bottom: 2px solid #0056b3;
-      padding-bottom: 15px;
-    }
-    .header h1 {
-      font-size: 22px;
-      color: #0056b3;
-      margin: 0;
-    }
-    .section {
-      margin-bottom: 25px;
-    }
-    .section h2 {
-      font-size: 18px;
-      color: #0056b3;
-      border-bottom: 1px solid #ddd;
-      padding-bottom: 5px;
-      margin-bottom: 15px;
-    }
-    .table {
-      width: 100%;
-      border-collapse: collapse;
-      margin: 15px 0;
-    }
-    .table th, .table td {
-      border: 1px solid #ccc;
-      padding: 10px;
-      text-align: left;
-      vertical-align: top;
-    }
-    .table th {
-      background-color: #f5f8ff;
-      width: 30%;
-    }
-    .signature-block {
-      display: flex;
-      justify-content: space-between;
-      margin-top: 40px;
-      gap: 20px;
-    }
-    .signature-col {
-      flex: 1;
-      border-top: 1px solid #000;
-      padding-top: 5px;
-      font-size: 14px;
-    }
-    .note {
-      font-size: 13px;
-      color: #555;
-      font-style: italic;
-      margin-top: 30px;
-      padding: 10px;
-      background: #f9f9f9;
-      border-left: 4px solid #ddd;
-    }
-    .highlight {
-      background-color: #fffacd;
       padding: 2px 4px;
       border-radius: 3px;
     }
@@ -708,174 +820,43 @@ const ContractModal = ({
   </div>
 </body>
 </html>`;
-      
-      // Заменяем плейсхолдеры в шаблоне на реальные данные
-      const filledTemplate = replacePlaceholders(fullTemplate);
-      console.log('📋 Заполненный HTML шаблон:', filledTemplate);
-      
-      // Генерируем PDF с помощью новой утилиты
-      const fileName = `Договор_${currentContractData.Номер_договора}_${currentContractData.Дата_подписания_ДД_ММ_ГГГГ.replace(/\./g, '-')}`;
-      await generateContractPDF(
-        currentContractData,
-        filledTemplate,
-        fileName
-      );
-      
-      console.log('✅ PDF контракта сгенерирован успешно!');
-      
-    } catch (error) {
-      console.error('❌ Ошибка при создании PDF:', error);
-      alert('Ошибка при создании PDF файла: ' + error.message);
-    }
-  };
 
-  const contractTemplate = `<!DOCTYPE html>
-<html lang="ru">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Договор аренды декора</title>
-  <style>
-    body {
-      font-family: 'Segoe UI', Arial, sans-serif;
-      line-height: 1.6;
-      color: #333;
-      max-width: 800px;
-      margin: 40px auto;
-      padding: 20px;
-      background: #fff;
-      border: 1px solid #e0e0e0;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-    }
-    .header {
-      text-align: center;
-      margin-bottom: 30px;
-      border-bottom: 2px solid #0056b3;
-      padding-bottom: 15px;
-    }
-    .header h1 {
-      font-size: 22px;
-      color: #0056b3;
-      margin: 0;
-    }
-    .section {
-      margin-bottom: 25px;
-    }
-    .section h2 {
-      font-size: 18px;
-      color: #0056b3;
-      border-bottom: 1px solid #ddd;
-      padding-bottom: 5px;
-      margin-bottom: 15px;
-    }
-    .table {
-      width: 100%;
-      border-collapse: collapse;
-      margin: 15px 0;
-    }
-    .table th, .table td {
-      border: 1px solid #ccc;
-      padding: 10px;
-      text-align: left;
-      vertical-align: top;
-    }
-    .table th {
-      background-color: #f5f8ff;
-      width: 30%;
-    }
-    .signature-block {
-      display: flex;
-      justify-content: space-between;
-      margin-top: 40px;
-      gap: 20px;
-    }
-    .signature-col {
-      flex: 1;
-      border-top: 1px solid #000;
-      padding-top: 5px;
-      font-size: 14px;
-    }
-    .agreement {
-      background: #f0fdf4;
-      border: 2px solid #10b981;
-      padding: 10px;
-      margin: 10px 0;
-      border-radius: 5px;
-      font-weight: bold;
-      color: #065f46;
-    }
-  </style>
-</head>
-<body>
 
-  <div class="header">
-    <h1>ДОГОВОР АРЕНДЫ ДЕКОРА № {Номер_договора}</h1>
-    <p>от «{Дата_подписания_ДД_ММ_ГГГГ}»</p>
-    <p>г. {Город_подписания}</p>
-  </div>
 
-  <p>
-    <strong>{ФИО_Арендодателя_или_НаименованиеЮЛ}</strong>, именуемое в дальнейшем <strong>«Арендодатель»</strong>,
-    с одной стороны, и
-  </p>
+  // Используем загруженный шаблон или fallback
+  const templateToUse = contractTemplate?.html_content || defaultContractTemplate;
+  
+  // Отладка: какой шаблон используется
+  if (contractTemplate?.html_content) {
+    console.log('📄 Используется загруженный шаблон:', contractTemplate.name, '(', contractTemplate.template_type, ')');
+  } else {
+    console.log('⚠️ Используется fallback шаблон (defaultContractTemplate)');
+    console.log('🔍 contractTemplate состояние:', contractTemplate);
+  }
+  
+  const filledTemplate = replacePlaceholders(templateToUse);
 
-  <p>
-    <strong>{ФИО_Арендатора}</strong>, именуемый(ая) в дальнейшем <strong>«Арендатор»</strong>, с другой стороны,
-  </p>
-
-  <p>вместе именуемые <strong>«Стороны»</strong>, заключили настоящий договор о нижеследующем:</p>
-
-  <div class="section">
-    <h2>1. Предмет договора</h2>
-    <p><strong>1.1.</strong> Арендодатель предоставляет Арендатору во временное пользование следующее имущество (далее — <strong>«Декор»</strong>):</p>
-    <table class="table">
-      <tr>
-        <th>Наименование</th>
-        <td>{Название_декора}</td>
-      </tr>
-      <tr>
-        <th>Количество дней</th>
-        <td>{Количество_суток}</td>
-      </tr>
-      <tr>
-        <th>Период аренды</th>
-        <td>{Дата_начала_ДД_ММ_ГГГГ} - {Дата_окончания_ДД_ММ_ГГГГ}</td>
-      </tr>
-    </table>
-  </div>
-
-  <div class="section">
-    <h2>2. Стоимость аренды</h2>
-    <p><strong>2.1.</strong> Стоимость аренды: <strong>{Сумма_аренды} ₽</strong></p>
-    <p><strong>2.2.</strong> Залог: <strong>{Сумма_залога} ₽</strong></p>
-  </div>
-
-  <div class="section">
-    <h2>3. Подписи сторон</h2>
-    <div class="signature-block">
-      <div class="signature-col">
-        <p><strong>Арендодатель</strong></p>
-        <p>{ФИО_Арендодателя_или_НаименованиеЮЛ}</p>
-        <p>Email: {Email_Арендодателя}</p>
-        <p>Подпись: ___________ /{ФИО_Арендодателя_или_НаименованиеЮЛ}/</p>
-        <p>«{Дата_подписания_ДД_ММ_ГГГГ}»</p>
-        <div class="agreement">СОГЛАСЕН: {Согласие_продавца} {Дата_согласия_продавца}</div>
-      </div>
-      <div class="signature-col">
-        <p><strong>Арендатор</strong></p>
-        <p>{ФИО_Арендатора}</p>
-        <p>Email: {Email_Арендатора}</p>
-        <p>Подпись: ___________ /{ФИО_Арендатора}/</p>
-        <p>«{Дата_подписания_ДД_ММ_ГГГГ}»</p>
-        <div class="agreement">СОГЛАСЕН: {Согласие_клиента} {Дата_согласия_клиента}</div>
-      </div>
-    </div>
-  </div>
-
-</body>
-</html>`;
-
-  const filledTemplate = replacePlaceholders(contractTemplate);
+  // Показываем загрузку, если шаблон еще загружается
+  if (templateLoading) {
+    return (
+      <ModalOverlay onClick={onClose}>
+        <Modal onClick={(e) => e.stopPropagation()}>
+          <ModalHeader>
+            <ModalTitle>
+              <FaFileContract />
+              Загрузка шаблона договора...
+            </ModalTitle>
+            <CloseButton onClick={onClose}>×</CloseButton>
+          </ModalHeader>
+          <ModalContent>
+            <div style={{ textAlign: 'center', padding: '2rem' }}>
+              <div>Загрузка шаблона договора...</div>
+            </div>
+          </ModalContent>
+        </Modal>
+      </ModalOverlay>
+    );
+  }
 
   return (
     <ModalOverlay onClick={onClose}>
@@ -884,13 +865,18 @@ const ContractModal = ({
           <ModalTitle>
             <FaFileContract />
             {mode === 'view' ? 'Просмотр договора' : 'Договор аренды'} №{contractNumber}
+            {contractTemplate && (
+              <div style={{ fontSize: '0.8rem', color: '#666', fontWeight: 'normal' }}>
+                Шаблон: {contractTemplate.name}
+              </div>
+            )}
           </ModalTitle>
           <CloseButton onClick={onClose}>×</CloseButton>
         </ModalHeader>
 
         <ModalContent>
           <ContractContent 
-            dangerouslySetInnerHTML={{ __html: replacePlaceholders(contractTemplate) }}
+            dangerouslySetInnerHTML={{ __html: replacePlaceholders(templateToUse) }}
           />
           
           {/* Отображение статуса соглашений */}

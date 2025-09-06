@@ -45,6 +45,32 @@ router.get('/availability/:productId',
   bookingController.checkProductAvailability
 );
 
+// Новые маршруты для подписания договоров
+router.post('/:bookingId/sign-and-submit', 
+  authenticateToken,
+  [
+    body('contractData').isObject().withMessage('Данные договора должны быть объектом')
+  ],
+  handleValidationErrors,
+  bookingController.signContractAndSubmit
+);
+
+router.post('/:bookingId/sign-and-confirm', 
+  authenticateToken,
+  [
+    body('contractData').isObject().withMessage('Данные договора должны быть объектом')
+  ],
+  handleValidationErrors,
+  bookingController.signContractAndConfirm
+);
+
+// Передача товара в аренду
+router.post('/:bookingId/transfer', 
+  authenticateToken,
+  bookingController.transferItem
+);
+
+// Обратная совместимость со старыми маршрутами
 router.post('/:bookingId/submit', 
   authenticateToken, 
   bookingController.submitBooking
@@ -86,6 +112,13 @@ router.get('/:bookingId',
 );
 
 // Маршруты для работы с договорами
+const contractTemplateController = require('../controllers/contractTemplateController');
+
+router.get('/:bookingId/contract/template', 
+  authenticateToken, 
+  contractTemplateController.getTemplateForBooking
+);
+
 router.post('/:bookingId/contract', 
   authenticateToken, 
   bookingController.saveContract

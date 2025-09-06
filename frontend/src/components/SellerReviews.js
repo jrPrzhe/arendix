@@ -290,7 +290,7 @@ const SellerReviews = ({ sellerId }) => {
                   </ReviewerAvatar>
                   <ReviewerDetails>
                     <ReviewerName>
-                      {review.reviewer_first_name} {review.reviewer_last_name}
+                      {review.reviewer_store_name || `${review.reviewer_first_name} ${review.reviewer_last_name}`}
                     </ReviewerName>
                     <ReviewDate>
                       <FaCalendar />

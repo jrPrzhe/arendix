@@ -1,5 +1,16 @@
 import React from 'react';
-import styled from 'styled-components';
+import styled, { css, keyframes } from 'styled-components';
+
+const slideIn = keyframes`
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+`;
 
 const NotificationContainer = styled.div`
   background: ${props => props.type === 'success' ? '#d4edda' : '#f8d7da'};
@@ -11,18 +22,9 @@ const NotificationContainer = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  animation: slideIn 0.3s ease-out;
+  animation: ${css`${slideIn} 0.3s ease-out`};
 
-  @keyframes slideIn {
-    from {
-      opacity: 0;
-      transform: translateY(-10px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
+
 `;
 
 const NotificationContent = styled.div`

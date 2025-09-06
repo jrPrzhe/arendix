@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
-import { sellerAPI, bookingsAPI, clientAPI, reviewsAPI } from '../utils/api';
+import { sellerAPI, bookingsAPI, clientAPI, reviewsAPI, sellersAPI, promotionsAPI } from '../utils/api';
 import { apiUtils } from '../utils/api';
 import { useAuth } from '../utils/authContext';
+import { getProductImageUrl } from '../utils/imageUtils';
 import AddProductModal from '../components/AddProductModal';
 import EditProductModal from '../components/EditProductModal';
 import ModerationNotification from '../components/ModerationNotification';
@@ -12,78 +13,176 @@ import ReviewModal from '../components/ReviewModal';
 import ReviewNotification from '../components/ReviewNotification';
 import StoreViewsStats from '../components/StoreViewsStats';
 import ProductViewsCell from '../components/ProductViewsCell';
+import BookingDetailsModal from '../components/BookingDetailsModal';
+import ProductImageManagerModal from '../components/ProductImageManagerModal';
+import SellerSettingsContent from '../components/SellerSettingsContent';
+import ProfileCompletionWidget from '../components/ProfileCompletionWidget';
+import SellerProfile from '../components/SellerProfile';
+import StatisticsChart from '../components/StatisticsChart';
+import BookingUpdatesBadge from '../components/BookingUpdatesBadge';
+import RequiredReviewsBadge from '../components/RequiredReviewsBadge';
 import { generateContractPDF } from '../utils/pdfGenerator';
+import { useNavigate } from 'react-router-dom';
 
 const DashboardContainer = styled.div`
-  max-width: 1200px;
+  min-height: 100vh;
+  background: var(--bg-primary);
+  padding: 2rem 1rem;
+  font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  max-width: 1400px;
   margin: 0 auto;
-  padding: 20px;
+
+  @media (max-width: 768px) {
+    padding: 1rem 0.5rem;
+  }
 `;
 
 const Header = styled.div`
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 30px;
-  padding-bottom: 20px;
-  border-bottom: 2px solid #e9ecef;
+  margin-bottom: 3rem;
+  padding: 2rem;
+  background: var(--bg-card);
+  border-radius: 20px;
+  border: 1px solid var(--border-primary);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+  backdrop-filter: blur(20px);
+
+  @media (max-width: 768px) {
+    flex-direction: column;
+    gap: 1rem;
+    padding: 1.5rem;
+    margin-bottom: 2rem;
+  }
 `;
 
 const Title = styled.h1`
-  color: #2c3e50;
-  font-size: 2rem;
-  font-weight: 600;
+  color: var(--text-primary);
+  font-size: 2.5rem;
+  font-weight: 800;
+  background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+
+  @media (max-width: 768px) {
+    font-size: 2rem;
+  }
 `;
 
 const MenuContainer = styled.div`
   display: flex;
-  gap: 20px;
-  margin-bottom: 30px;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 3rem;
+  padding: 1.5rem;
+  background: var(--bg-card);
+  border-radius: 16px;
+  border: 1px solid var(--border-primary);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+
+  @media (max-width: 768px) {
+    gap: 0.75rem;
+    padding: 1rem;
+    margin-bottom: 2rem;
+  }
 `;
 
 const MenuButton = styled.button`
-  padding: 12px 24px;
-  background: ${props => props.active ? '#27ae60' : '#f8f9fa'};
-  color: ${props => props.active ? 'white' : '#495057'};
-  border: 2px solid ${props => props.active ? '#27ae60' : '#dee2e6'};
+  padding: 0.75rem 1.5rem;
+  background: ${props => props.active 
+    ? 'linear-gradient(135deg, #2c3e50 0%, #34495e 100%)' 
+    : 'var(--bg-secondary)'};
+  color: ${props => props.active ? 'white' : 'var(--text-primary)'};
+  border: 2px solid ${props => props.active ? '#2c3e50' : 'var(--border-primary)'};
   border-radius: 8px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
   transition: all 0.3s ease;
+  box-shadow: ${props => props.active 
+    ? '0 4px 12px rgba(44, 62, 80, 0.2)' 
+    : '0 2px 4px rgba(0, 0, 0, 0.1)'};
 
   &:hover {
-    background: ${props => props.active ? '#229954' : '#e9ecef'};
-    border-color: ${props => props.active ? '#229954' : '#adb5bd'};
+    background: ${props => props.active 
+      ? 'linear-gradient(135deg, #34495e 0%, #2c3e50 100%)' 
+      : '#2c3e50'};
+    color: white;
+    border-color: #2c3e50;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(44, 62, 80, 0.3);
+  }
+
+  &:active {
+    transform: translateY(0);
+  }
+
+  @media (max-width: 768px) {
+    padding: 0.5rem 1rem;
+    font-size: 0.9rem;
   }
 `;
 
 const ContentArea = styled.div`
-  background: white;
-  border-radius: 12px;
-  padding: 30px;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-  min-height: 400px;
+  background: var(--bg-card);
+  border-radius: 20px;
+  padding: 2.5rem;
+  border: 1px solid var(--border-primary);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+  backdrop-filter: blur(20px);
+  min-height: 500px;
+  width: 100%;
+  overflow-x: auto;
+
+  @media (max-width: 768px) {
+    padding: 1.5rem;
+    border-radius: 16px;
+  }
 `;
 
 const StatsGrid = styled.div`
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-  gap: 20px;
-  margin-bottom: 30px;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 2rem;
+  margin-bottom: 3rem;
+
+  @media (max-width: 768px) {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+  }
 `;
 
 const StatCard = styled.div`
-  background: linear-gradient(135deg, #27ae60 0%, #2ecc71 100%);
+  background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
   color: white;
-  padding: 25px;
+  padding: 2rem;
   border-radius: 12px;
   text-align: center;
+  box-shadow: 0 4px 12px rgba(44, 62, 80, 0.2);
+  transition: all 0.3s ease;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(44, 62, 80, 0.3);
+  }
+
+  @media (max-width: 768px) {
+    padding: 1.5rem;
+  }
 `;
 
 const StatNumber = styled.div`
-  font-size: 2.5rem;
-  font-weight: bold;
-  margin-bottom: 10px;
+  font-size: 3rem;
+  font-weight: 800;
+  margin-bottom: 0.5rem;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+
+  @media (max-width: 768px) {
+    font-size: 2.5rem;
+  }
 `;
 
 const StatLabel = styled.div`
@@ -93,46 +192,209 @@ const StatLabel = styled.div`
 
 const Table = styled.table`
   width: 100%;
+  min-width: ${props => props.expanded ? '1200px' : '800px'};
   border-collapse: collapse;
   margin-top: 20px;
+  table-layout: fixed;
+  border: 1px solid #e9ecef;
+  border-radius: 8px;
+  overflow: hidden;
 `;
 
 const Th = styled.th`
-  background: #f8f9fa;
-  padding: 15px;
+  background: #2c3e50;
+  padding: 1.25rem 1rem;
   text-align: left;
-  border-bottom: 2px solid #dee2e6;
-  font-weight: 600;
-  color: #495057;
+  font-weight: 700;
+  color: white;
+  font-size: 1rem;
+
+  @media (max-width: 768px) {
+    padding: 1rem 0.75rem;
+    font-size: 0.9rem;
+  }
+  
+  &.actions {
+    width: 180px;
+    text-align: center;
+  }
+  
+  &.title {
+    width: ${props => props.expanded ? '250px' : '350px'};
+  }
+  
+  &.category {
+    width: 120px;
+  }
+  
+  &.photos {
+    width: 100px;
+    text-align: center;
+  }
+  
+  &.price {
+    width: ${props => props.expanded ? '120px' : '150px'};
+  }
+  
+  &.status {
+    width: ${props => props.expanded ? '120px' : '140px'};
+  }
+  
+  &.store {
+    width: ${props => props.expanded ? '100px' : '120px'};
+    text-align: center;
+  }
+  
+  &.views {
+    width: 100px;
+    text-align: center;
+  }
+  
+  &.bookings {
+    width: 100px;
+    text-align: center;
+  }
 `;
 
 const Td = styled.td`
   padding: 15px;
-  border-bottom: 1px solid #dee2e6;
+  border-bottom: 1px solid #f1f3f4;
+  border-right: 1px solid #f1f3f4;
   color: #6c757d;
+  word-wrap: break-word;
+  
+  &:last-child {
+    border-right: none;
+  }
+  
+  tr:hover & {
+    background-color: var(--bg-secondary);
+  }
+  
+  &.actions {
+    width: 180px;
+    padding: 10px;
+    text-align: center;
+  }
+  
+  &.title {
+    width: ${props => props.expanded ? '250px' : '350px'};
+  }
+  
+  &.category {
+    width: 120px;
+  }
+  
+  &.photos {
+    width: 100px;
+    text-align: center;
+  }
+  
+  &.price {
+    width: ${props => props.expanded ? '120px' : '150px'};
+  }
+  
+  &.status {
+    width: ${props => props.expanded ? '120px' : '140px'};
+  }
+  
+  &.store {
+    width: ${props => props.expanded ? '100px' : '120px'};
+    text-align: center;
+  }
+  
+  &.views {
+    width: 100px;
+    text-align: center;
+  }
+  
+  &.bookings {
+    width: 100px;
+    text-align: center;
+  }
+`;
+
+const SubTabsContainer = styled.div`
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid #dee2e6;
+  padding-bottom: 10px;
+`;
+
+const SubTabButton = styled.button`
+  padding: 8px 16px;
+  background: ${props => props.active ? '#007bff' : 'transparent'};
+  color: ${props => props.active ? 'white' : '#495057'};
+  border: 1px solid ${props => props.active ? '#007bff' : '#dee2e6'};
+  border-radius: 6px;
+  font-size: 0.9rem;
+  font-weight: ${props => props.active ? '600' : '500'};
+  cursor: pointer;
+  transition: all 0.2s ease;
+
+  &:hover {
+    background: ${props => props.active ? '#0056b3' : 'var(--bg-secondary)'};
+    border-color: ${props => props.active ? '#0056b3' : '#adb5bd'};
+  }
 `;
 
 const ActionButton = styled.button`
-  padding: 6px 12px;
-  margin: 0 4px;
+  padding: 0.5rem 0.75rem;
+  margin: 0;
   border: none;
-  border-radius: 4px;
+  border-radius: 6px;
   cursor: pointer;
-  font-size: 0.875rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+  min-height: 32px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  
+  &:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  }
   
   &.edit {
-    background: #ffc107;
-    color: #212529;
+    background: #3498db;
+    color: white;
   }
   
   &.delete {
-    background: #dc3545;
+    background: #e74c3c;
     color: white;
   }
   
   &.add {
-    background: #28a745;
+    background: #27ae60;
     color: white;
+  }
+
+  @media (max-width: 768px) {
+    font-size: 0.7rem;
+    padding: 0.375rem 0.5rem;
+  }
+`;
+
+const ProductTitleLink = styled.div`
+  font-weight: bold;
+  margin-bottom: 8px;
+  color: #2563eb;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-decoration: none;
+  
+  &:hover {
+    color: #1d4ed8;
+    text-decoration: underline;
+  }
+  
+  &:active {
+    color: #1e40af;
   }
 `;
 
@@ -157,22 +419,25 @@ const VisibilityToggle = styled.button`
 
 const ProductImages = styled.div`
   display: flex;
-  gap: 8px;
+  gap: 4px;
   margin-bottom: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
 `;
 
 const ProductImage = styled.img`
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 32px;
   object-fit: cover;
   border-radius: 4px;
   cursor: pointer;
-  border: 2px solid transparent;
-  transition: all 0.3s ease;
+  border: 1px solid transparent;
+  transition: all 0.2s ease;
 
   &:hover {
     border-color: #007bff;
-    transform: scale(1.05);
+    transform: scale(1.1);
+    box-shadow: 0 2px 8px rgba(0, 123, 255, 0.3);
   }
 `;
 
@@ -311,51 +576,100 @@ const FormGroup = styled.div`
   display: flex;
   flex-direction: column;
   gap: 8px;
+  margin-bottom: 5px;
+  
+  &:last-child {
+    margin-bottom: 0;
+  }
 `;
 
 const Label = styled.label`
-  font-weight: 500;
-  color: #495057;
+  display: block;
+  margin-bottom: 10px;
+  font-weight: 600;
+  color: #2c3e50;
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
 `;
 
 const Input = styled.input`
-  padding: 12px;
+  width: 100%;
+  padding: 14px 16px;
   border: 2px solid #dee2e6;
-  border-radius: 8px;
+  border-radius: 10px;
   font-size: 1rem;
+  transition: all 0.3s ease;
+  background: var(--bg-secondary);
   
   &:focus {
     outline: none;
     border-color: #27ae60;
+    background: white;
+    box-shadow: 0 0 0 3px rgba(39, 174, 96, 0.1);
+  }
+  
+  &:hover {
+    border-color: #adb5bd;
+    background: white;
+  }
+  
+  &::placeholder {
+    color: #adb5bd;
   }
 `;
 
 const TextArea = styled.textarea`
-  padding: 12px;
+  width: 100%;
+  padding: 14px 16px;
   border: 2px solid #dee2e6;
-  border-radius: 8px;
+  border-radius: 10px;
   font-size: 1rem;
   min-height: 100px;
   resize: vertical;
+  transition: all 0.3s ease;
+  background: var(--bg-secondary);
   
   &:focus {
     outline: none;
     border-color: #27ae60;
+    background: white;
+    box-shadow: 0 0 0 3px rgba(39, 174, 96, 0.1);
+  }
+  
+  &:hover {
+    border-color: #adb5bd;
+    background: white;
+  }
+  
+  &::placeholder {
+    color: #adb5bd;
   }
 `;
 
 const SubmitButton = styled.button`
-  padding: 12px 24px;
-  background: #27ae60;
+  padding: 16px 32px;
+  background: #2c3e50;
   color: white;
   border: none;
-  border-radius: 8px;
-  font-weight: 500;
+  border-radius: 12px;
+  font-weight: 600;
+  font-size: 1.1rem;
   cursor: pointer;
-  transition: background 0.3s ease;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 12px rgba(44, 62, 80, 0.2);
   
   &:hover {
-    background: #229954;
+    background: #34495e;
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(44, 62, 80, 0.3);
+  }
+  
+  &:disabled {
+    background: #95a5a6;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
   }
 `;
 
@@ -365,13 +679,92 @@ const EmptyState = styled.div`
   color: #6c757d;
 `;
 
+const SectionTitle = styled.h3`
+  color: #2c3e50;
+  font-size: 1.4rem;
+  font-weight: 600;
+  margin: 40px 0 25px 0;
+  padding: 15px 20px;
+  background: #2c3e50;
+  border-radius: 8px;
+  border-left: 4px solid #27ae60;
+  
+  &:first-of-type {
+    margin-top: 0;
+  }
+`;
+
+const ProfileSection = styled.div`
+  background: white;
+  border: 1px solid #e9ecef;
+  border-radius: 12px;
+  padding: 25px;
+  margin-bottom: 30px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  
+  &:hover {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    transition: box-shadow 0.3s ease;
+  }
+`;
+
+const ProfileGrid = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 20px;
+  margin-bottom: 20px;
+`;
+
+const ProfileHeader = styled.div`
+  text-align: center;
+  margin-bottom: 40px;
+  padding: 30px;
+  background: #2c3e50;
+  color: white;
+  border-radius: 12px;
+  
+  h2 {
+    margin: 0;
+    font-size: 2.2rem;
+    font-weight: 700;
+    margin-bottom: 10px;
+  }
+  
+  p {
+    margin: 0;
+    font-size: 1.1rem;
+    opacity: 0.9;
+  }
+`;
+
+const SaveButtonContainer = styled.div`
+  text-align: center;
+  margin-top: 40px;
+  padding: 20px;
+  background: var(--bg-secondary);
+  border-radius: 12px;
+  border: 2px dashed #dee2e6;
+`;
+
 const SellerDashboard = () => {
   const { user } = useAuth();
+  const bookingBadgeRef = React.useRef();
+  const reviewBadgeRef = React.useRef();
   const [activeMenu, setActiveMenu] = useState('stats');
+  const [activeBookingTab, setActiveBookingTab] = useState('active');
   const [stats, setStats] = useState({});
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [promotions, setPromotions] = useState([]);
+  const [promoLoading, setPromoLoading] = useState(false);
+  const [isCreatePromoOpen, setIsCreatePromoOpen] = useState(false);
+  const [promoForm, setPromoForm] = useState({ title: '', description: '', price: '', starts_at: '', ends_at: '', product_ids: [], cover: null });
   const [profile, setProfile] = useState({});
+  const [chartData, setChartData] = useState({
+    monthlyStats: [],
+    dailyViewsStats: [],
+    storeViewsStats: []
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [isAddProductModalOpen, setIsAddProductModalOpen] = useState(false);
@@ -380,7 +773,26 @@ const SellerDashboard = () => {
   const [profileForm, setProfileForm] = useState({
     first_name: '',
     last_name: '',
-    phone: ''
+    phone: '',
+    store_name: '',
+    bio: '',
+    city: '',
+    address: '',
+    company_inn: '',
+    company_name: '',
+    company_address: '',
+    company_phone: '',
+    company_email: '',
+    company_website: '',
+    company_description: '',
+    company_registration_date: '',
+    company_legal_form: '',
+    company_ogrn: '',
+    company_kpp: '',
+    company_bank_name: '',
+    company_bank_account: '',
+    company_bank_bik: '',
+    company_bank_correspondent_account: ''
   });
   const [profileLoading, setProfileLoading] = useState(false);
   
@@ -394,6 +806,16 @@ const SellerDashboard = () => {
   // Состояния для работы с договорами
   const [showContractModal, setShowContractModal] = useState(false);
   const [contractToView, setContractToView] = useState(null);
+  
+  // Состояния для управления изображениями
+  const [imageManagerModal, setImageManagerModal] = useState({
+    isOpen: false,
+    productId: null,
+    productTitle: ''
+  });
+
+  // Состояние для расширенных столбцов
+  const [showExpandedColumns, setShowExpandedColumns] = useState(false);
   const [contractModalMode, setContractModalMode] = useState('seller');
   
   // Состояние для модального окна изображений
@@ -404,6 +826,32 @@ const SellerDashboard = () => {
     isOpen: false,
     booking: null
   });
+
+  // Состояния для модального окна деталей бронирования
+  const [showDetailsModal, setShowDetailsModal] = useState(false);
+  const [selectedBooking, setSelectedBooking] = useState(null);
+
+  // Данные заполнения профиля
+  const [profileCompletion, setProfileCompletion] = useState({
+    totalProgress: 0,
+    sections: [],
+    isComplete: false,
+    nextSteps: []
+  });
+  const [profileData, setProfileData] = useState({});
+  const [initialSettingsTab, setInitialSettingsTab] = useState(null);
+  
+  const navigate = useNavigate();
+
+  // Функция для перехода на страницу товара
+  const handleProductClick = (productId) => {
+    navigate(`/product/${productId}`);
+  };
+
+  // Загрузка данных профиля при первой загрузке
+  useEffect(() => {
+    loadProfileCompletion();
+  }, []);
   
   // Закрытие по Esc
   useEffect(() => {
@@ -429,6 +877,24 @@ const SellerDashboard = () => {
       const response = await sellerAPI.getStats();
       if (response.data.success) {
         setStats(response.data.stats);
+        
+        // Обрабатываем данные для графиков
+        console.log('📊 Полный ответ API:', response.data);
+        console.log('📊 Структура ответа API:', Object.keys(response.data));
+        
+        const monthlyStats = response.data.monthlyStats || [];
+        const dailyViewsStats = response.data.dailyViewsStats || [];
+        const storeViewsStats = response.data.storeViewsStats || [];
+        
+        console.log('📈 Monthly stats (length:', monthlyStats.length, '):', monthlyStats);
+        console.log('👁️ Daily views (length:', dailyViewsStats.length, '):', dailyViewsStats);
+        console.log('🏪 Store views (length:', storeViewsStats.length, '):', storeViewsStats);
+        
+        setChartData({
+          monthlyStats,
+          dailyViewsStats,
+          storeViewsStats
+        });
       }
     } catch (error) {
       setError(apiUtils.handleError(error).message);
@@ -441,19 +907,35 @@ const SellerDashboard = () => {
   const loadProducts = async () => {
     try {
       setLoading(true);
-      console.log('Загружаем товары продавца в dashboard...');
+      console.log('🔄 Загружаем товары продавца в dashboard...');
+      console.log('👤 ID продавца:', user?.id);
+      console.log('🔑 Токен присутствует:', !!localStorage.getItem('token'));
+      
       // Загружаем все товары без пагинации
       const response = await sellerAPI.getProducts({ limit: 1000 });
-      console.log('Ответ API товаров в dashboard:', response.data);
+      console.log('📡 Ответ API товаров в dashboard:', response.data);
       
       if (response.data.success) {
         setProducts(response.data.products);
-        console.log('Установлено товаров в dashboard:', response.data.products.length);
+        console.log('✅ Установлено товаров в dashboard:', response.data.products.length);
+        
+        // Дополнительная диагностика
+        if (response.data.products.length === 0) {
+          console.log('⚠️ Товары не найдены. Проверяем возможные причины:');
+          console.log('   - Статус пользователя:', user?.status);
+          console.log('   - Роль пользователя:', user?.role);
+          console.log('   - Email пользователя:', user?.email);
+        }
       } else {
-        console.error('API вернул ошибку в dashboard:', response.data);
+        console.error('❌ API вернул ошибку в dashboard:', response.data);
       }
     } catch (error) {
-      console.error('Ошибка загрузки товаров в dashboard:', error);
+      console.error('❌ Ошибка загрузки товаров в dashboard:', error);
+      console.error('❌ Детали ошибки:', {
+        status: error.response?.status,
+        data: error.response?.data,
+        message: error.message
+      });
       setError(apiUtils.handleError(error).message);
     } finally {
       setLoading(false);
@@ -486,13 +968,45 @@ const SellerDashboard = () => {
         setProfileForm({
           first_name: response.data.profile.first_name || '',
           last_name: response.data.profile.last_name || '',
-          phone: response.data.profile.phone || ''
+          phone: response.data.profile.phone || '',
+          store_name: response.data.profile.store_name || '',
+          bio: response.data.profile.bio || '',
+          city: response.data.profile.city || '',
+          address: response.data.profile.address || '',
+          company_inn: response.data.profile.company_inn || '',
+          company_name: response.data.profile.company_name || '',
+          company_address: response.data.profile.company_address || '',
+          company_phone: response.data.profile.company_phone || '',
+          company_email: response.data.profile.company_email || '',
+          company_website: response.data.profile.company_website || '',
+          company_description: response.data.profile.company_description || '',
+          company_registration_date: response.data.profile.company_registration_date || '',
+          company_legal_form: response.data.profile.company_legal_form || '',
+          company_ogrn: response.data.profile.company_ogrn || '',
+          company_kpp: response.data.profile.company_kpp || '',
+          company_bank_name: response.data.profile.company_bank_name || '',
+          company_bank_account: response.data.profile.company_bank_account || '',
+          company_bank_bik: response.data.profile.company_bank_bik || '',
+          company_bank_correspondent_account: response.data.profile.company_bank_correspondent_account || ''
         });
       }
     } catch (error) {
       setError(apiUtils.handleError(error).message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Загрузка данных заполнения профиля
+  const loadProfileCompletion = async () => {
+    try {
+      const profileCompletionRes = await sellersAPI.getProfileCompletion();
+      if (profileCompletionRes.data?.success) {
+        setProfileCompletion(profileCompletionRes.data.completion);
+        setProfileData(profileCompletionRes.data.profileData);
+      }
+    } catch (error) {
+      console.error('Ошибка загрузки данных профиля:', error);
     }
   };
 
@@ -547,11 +1061,35 @@ const SellerDashboard = () => {
       case 'orders':
         loadOrders();
         break;
+      case 'promotions':
+        if (products.length === 0) loadProducts();
+        (async () => {
+          try {
+            setPromoLoading(true);
+            const res = await promotionsAPI.getSellerPromotions();
+            if (res.data.success) setPromotions(res.data.promotions || []);
+          } catch (e) {
+            setError(apiUtils.handleError(e).message);
+          } finally {
+            setPromoLoading(false);
+          }
+        })();
+        break;
       case 'profile':
         loadProfile();
         break;
       case 'bookings':
         loadBookings();
+        // Помечаем уведомления о бронированиях как прочитанные
+        if (bookingBadgeRef.current?.markAsRead) {
+          bookingBadgeRef.current.markAsRead();
+        }
+        break;
+      case 'reviews':
+        // Помечаем уведомления об отзывах как просмотренные
+        if (reviewBadgeRef.current?.markAsViewed) {
+          reviewBadgeRef.current.markAsViewed();
+        }
         break;
     }
   }, [activeMenu]);
@@ -606,7 +1144,14 @@ const SellerDashboard = () => {
 
   // Обработчики для редактирования товаров
   const handleEditProduct = (product) => {
-    setSelectedProduct(product);
+    // Находим актуальную версию товара из списка
+    const currentProduct = products.find(p => p.id === product.id) || product;
+    console.log('🔄 Открытие редактирования товара:', {
+      originalProduct: product,
+      currentProduct: currentProduct,
+      isUpdated: currentProduct !== product
+    });
+    setSelectedProduct(currentProduct);
     setIsEditProductModalOpen(true);
   };
 
@@ -616,10 +1161,19 @@ const SellerDashboard = () => {
   };
 
   const handleProductUpdated = (updatedProduct) => {
+    console.log('✅ Обновление товара в списке:', updatedProduct);
+    
     // Обновляем товар в списке
     setProducts(prev => prev.map(p => 
       p.id === updatedProduct.id ? updatedProduct : p
     ));
+    
+    // Обновляем selectedProduct, если он соответствует обновленному товару
+    if (selectedProduct && selectedProduct.id === updatedProduct.id) {
+      console.log('🔄 Обновление selectedProduct актуальными данными');
+      setSelectedProduct(updatedProduct);
+    }
+    
     // Перезагружаем статистику
     if (activeMenu === 'stats') {
       loadStats();
@@ -1161,6 +1715,33 @@ const SellerDashboard = () => {
     }
   };
 
+  // Функции для управления изображениями товаров
+  const openImageManagerModal = (product) => {
+    setImageManagerModal({
+      isOpen: true,
+      productId: product.id,
+      productTitle: product.title
+    });
+  };
+
+  const closeImageManagerModal = () => {
+    setImageManagerModal({
+      isOpen: false,
+      productId: null,
+      productTitle: ''
+    });
+  };
+
+  const handleImagesUpdated = () => {
+    // Перезагружаем список товаров при изменении изображений
+    loadProducts();
+  };
+
+  // Функция для переключения расширенных столбцов
+  const toggleExpandedColumns = () => {
+    setShowExpandedColumns(!showExpandedColumns);
+  };
+
   // Получение разрешенных статусов для продавца
   const getAllowedStatuses = (currentStatus) => {
     const allowedTransitions = {
@@ -1180,9 +1761,34 @@ const SellerDashboard = () => {
   };
 
   // Функция для изменения статуса бронирования
-  const handleStatusChange = async (bookingId, newStatus) => {
+  const handleStatusChange = async (bookingId, newStatus, additionalData = {}) => {
     try {
-      console.log('🔄 Изменяем статус бронирования:', { bookingId, newStatus });
+      console.log('🔄 Изменяем статус бронирования:', { 
+        bookingId, 
+        newStatus, 
+        additionalData,
+        hasRejectionReason: additionalData.rejection_reason,
+        rejectionReasonValue: additionalData.rejection_reason
+      });
+      
+      // Если выбран статус "cancelled", используем специальный API для отмены
+      if (newStatus === 'cancelled') {
+        console.log('🚫 Статус "cancelled" выбран, отменяем бронирование...');
+        
+        const reason = prompt('Укажите причину отмены:');
+        if (!reason) return;
+        
+        const response = await sellerAPI.cancelBooking(bookingId, reason);
+        
+        if (response.data.success) {
+          await loadBookings();
+          setError('');
+          alert('Бронирование успешно отменено');
+        } else {
+          setError(response.data.error || 'Ошибка отмены бронирования');
+        }
+        return;
+      }
       
       // Если выбран статус "confirmed", сначала нужно подписать договор
       if (newStatus === 'confirmed') {
@@ -1200,12 +1806,34 @@ const SellerDashboard = () => {
         }
       }
       
+      // Если выбран статус "rejected", проверяем наличие причины отклонения
+      if (newStatus === 'rejected') {
+        console.log('🚫 Статус "rejected" выбран, проверяем данные отклонения...');
+        
+        if (!additionalData.rejection_reason) {
+          console.error('❌ Причина отклонения не указана в additionalData');
+          setError('Причина отклонения не указана');
+          return;
+        }
+        
+        console.log('✅ Причина отклонения найдена:', additionalData.rejection_reason);
+      }
+      
       // Для других статусов выполняем обычное обновление
       setBookingsLoading(true);
       
       console.log('🚀 Обновляем статус бронирования...');
       
-      const statusResponse = await sellerAPI.updateBookingStatus(bookingId, { status: newStatus });
+      // Формируем данные для отправки
+      const updateData = { 
+        status: newStatus,
+        ...additionalData
+      };
+      
+      console.log('📤 Данные для отправки в API:', updateData);
+      console.log('📤 Структура additionalData:', additionalData);
+      
+      const statusResponse = await sellerAPI.updateBookingStatus(bookingId, updateData);
       
       console.log('📡 Ответ API обновления статуса:', statusResponse);
       console.log('📡 Данные ответа:', statusResponse.data);
@@ -1218,10 +1846,10 @@ const SellerDashboard = () => {
         
         setError('');
         alert(`Статус бронирования успешно изменен на "${getStatusText(newStatus)}"`);
-              } else {
-          console.error('❌ Ошибка обновления статуса:', statusResponse.data);
-          setError('Не удалось обновить статус: ' + (statusResponse.data.error || 'Неизвестная ошибка'));
-        }
+      } else {
+        console.error('❌ Ошибка обновления статуса:', statusResponse.data);
+        setError('Не удалось обновить статус: ' + (statusResponse.data.error || 'Неизвестная ошибка'));
+      }
     } catch (error) {
       console.error('❌ Ошибка изменения статуса:', error);
       setError('Ошибка изменения статуса: ' + error.message);
@@ -1236,6 +1864,7 @@ const SellerDashboard = () => {
       'draft': 'Черновик',
       'pending': 'Ожидает подтверждения',
       'confirmed': 'Подтверждено',
+      'payment_pending': 'Ожидает подтверждения оплаты',
       'paid': 'Оплачено',
       'ready': 'Готово к передаче',
       'in_progress': 'В аренде',
@@ -1249,9 +1878,29 @@ const SellerDashboard = () => {
   };
 
   const handleViewDetails = (booking) => {
-    // Здесь можно открыть модальное окно с деталями бронирования
-    // Например, отобразить информацию о клиенте, датах, сумме и т.д.
-    alert(`Детали бронирования ${booking.id}: ${booking.start_date} - ${booking.end_date}, сумма: ${booking.total_amount} ₽`);
+    setSelectedBooking(booking);
+    setShowDetailsModal(true);
+  };
+
+  const closeDetailsModal = () => {
+    setShowDetailsModal(false);
+    setSelectedBooking(null);
+  };
+
+  // Функция фильтрации бронирований
+  const filterBookingsByTab = (bookings) => {
+    switch (activeBookingTab) {
+      case 'active':
+        return bookings.filter(booking => 
+          ['pending', 'confirmed', 'in_progress'].includes(booking.status)
+        );
+      case 'completed':
+        return bookings.filter(booking => 
+          ['completed', 'cancelled'].includes(booking.status)
+        );
+      default:
+        return bookings;
+    }
   };
 
   const renderStats = () => (
@@ -1262,25 +1911,61 @@ const SellerDashboard = () => {
       ) : error ? (
         <div style={{ color: 'red' }}>Ошибка: {error}</div>
       ) : (
-        <StatsGrid>
-          <StatCard>
-            <StatNumber>{stats.total_products || 0}</StatNumber>
-            <StatLabel>Мои товары</StatLabel>
-          </StatCard>
-          <StatCard>
-            <StatNumber>{stats.total_orders || 0}</StatNumber>
-            <StatLabel>Заказов</StatLabel>
-          </StatCard>
-          <StatCard>
-            <StatNumber>₽{stats.total_revenue || 0}</StatNumber>
-            <StatLabel>Доход</StatLabel>
-          </StatCard>
-          <StatCard>
-            <StatNumber>{stats.active_bookings || 0}</StatNumber>
-            <StatLabel>Активные брони</StatLabel>
-          </StatCard>
-          <StoreViewsStats sellerId={user?.id} />
-        </StatsGrid>
+        <>
+          <StatsGrid>
+            <StatCard>
+              <StatNumber>{stats.total_products || 0}</StatNumber>
+              <StatLabel>Мои товары</StatLabel>
+            </StatCard>
+            <StatCard>
+              <StatNumber>{stats.total_orders || 0}</StatNumber>
+              <StatLabel>Заказов</StatLabel>
+            </StatCard>
+            <StatCard>
+              <StatNumber>₽{stats.total_revenue || 0}</StatNumber>
+              <StatLabel>Доход</StatLabel>
+            </StatCard>
+            <StatCard>
+              <StatNumber>{stats.active_bookings || 0}</StatNumber>
+              <StatLabel>Активные брони</StatLabel>
+            </StatCard>
+            <StoreViewsStats sellerId={user?.id} />
+          </StatsGrid>
+          
+          {/* Графики статистики */}
+          <div style={{ marginTop: '2rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: '1.5rem' }}>
+              <StatisticsChart
+                title="Просмотры товаров"
+                data={chartData.dailyViewsStats}
+                dataKey="total_views"
+                dateKey="date"
+                color="#667eea"
+              />
+              <StatisticsChart
+                title="Количество заказов"
+                data={chartData.monthlyStats}
+                dataKey="orders"
+                dateKey="month"
+                color="#f093fb"
+              />
+              <StatisticsChart
+                title="Доход"
+                data={chartData.monthlyStats}
+                dataKey="revenue"
+                dateKey="month"
+                color="#4facfe"
+              />
+              <StatisticsChart
+                title="Просмотры магазина"
+                data={chartData.storeViewsStats}
+                dataKey="total_views"
+                dateKey="date"
+                color="#43e97b"
+              />
+            </div>
+          </div>
+        </>
       )}
     </div>
   );
@@ -1301,26 +1986,44 @@ const SellerDashboard = () => {
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
         <h2>Мои товары</h2>
-        <ActionButton className="add" onClick={handleAddProduct}>+ Добавить товар</ActionButton>
+        <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+          <ActionButton 
+            onClick={toggleExpandedColumns}
+            style={{
+              background: showExpandedColumns 
+                ? '#17a2b8' 
+                : '#6c757d',
+              color: 'white',
+              fontSize: '0.85rem',
+              padding: '8px 16px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px'
+            }}
+          >
+            {showExpandedColumns ? '📊 Скрыть столбцы' : '📈 Показать все столбцы'}
+          </ActionButton>
+          <ActionButton className="add" onClick={handleAddProduct}>+ Добавить товар</ActionButton>
+        </div>
       </div>
-              <Table>
+              <Table expanded={showExpandedColumns}>
           <thead>
             <tr>
-              <Th>Название</Th>
-              <Th>Категория</Th>
-              <Th>Фотографии</Th>
-              <Th>Цена</Th>
-              <Th>Статус</Th>
-              <Th>В магазине</Th>
-              <Th>Просмотры</Th>
-              <Th>Бронирований</Th>
-              <Th>Действия</Th>
+              <Th className="title" expanded={showExpandedColumns}>Название</Th>
+              {showExpandedColumns && <Th className="category" expanded={showExpandedColumns}>Категория</Th>}
+              {showExpandedColumns && <Th className="photos" expanded={showExpandedColumns}>Фотографии</Th>}
+              <Th className="price" expanded={showExpandedColumns}>Цена</Th>
+              <Th className="status" expanded={showExpandedColumns}>Статус</Th>
+              <Th className="store" expanded={showExpandedColumns}>В магазине</Th>
+              {showExpandedColumns && <Th className="views">Просмотры</Th>}
+              {showExpandedColumns && <Th className="bookings">Бронирования</Th>}
+              <Th className="actions">Действия</Th>
             </tr>
           </thead>
         <tbody>
           {products.length === 0 ? (
             <tr>
-              <Td colSpan="9" style={{ textAlign: 'center', padding: '40px' }}>
+              <Td colSpan={showExpandedColumns ? "9" : "5"} style={{ textAlign: 'center', padding: '40px' }}>
                 <EmptyState>
                   <div>У вас пока нет товаров</div>
                   <div style={{ marginTop: '10px', fontSize: '0.9rem', color: '#6c757d' }}>
@@ -1332,15 +2035,17 @@ const SellerDashboard = () => {
           ) : (
             products.map(product => (
               <tr key={product.id}>
-                <Td>
+                <Td className="title" expanded={showExpandedColumns}>
                   <div>
-                    <div style={{ fontWeight: 'bold', marginBottom: '8px' }}>{product.title}</div>
-                    {product.images && product.images.length > 0 && (
+                    <ProductTitleLink onClick={() => handleProductClick(product.id)}>
+                      {product.title}
+                    </ProductTitleLink>
+                    {!showExpandedColumns && product.images && product.images.length > 0 && (
                       <ProductImages>
                          {product.images.slice(0, 3).map((image, index) => (
                           <ProductImage
                             key={image.id}
-                             src={`${(process.env.REACT_APP_API_URL ? process.env.REACT_APP_API_URL.replace('/api','') : window.location.origin.replace(':3000', ':3001'))}${image.image_url?.startsWith('/') ? '' : '/'}${image.image_url}`}
+                             src={getProductImageUrl(image.image_url)}
                             alt={`Фото ${index + 1}`}
                             onClick={() => openImageModal(product.images, product.id)}
                           />
@@ -1349,7 +2054,7 @@ const SellerDashboard = () => {
                           <div style={{
                             width: '40px',
                             height: '40px',
-                            background: '#f8f9fa',
+                            background: '#8f9fa',
                             borderRadius: '4px',
                             display: 'flex',
                             alignItems: 'center',
@@ -1366,10 +2071,46 @@ const SellerDashboard = () => {
                     )}
                   </div>
                 </Td>
-                <Td>{product.category_name || 'Не указана'}</Td>
-                <Td>{product.images_count ?? (product.images ? product.images.length : 0)}</Td>
-                <Td>{product.price_per_day ? `${product.price_per_day} ₽/день` : 'Не указана'}</Td>
-                <Td>
+                {showExpandedColumns && <Td className="category" expanded={showExpandedColumns}>{product.category_name || 'Не указана'}</Td>}
+                {showExpandedColumns && (
+                  <Td className="photos" expanded={showExpandedColumns}>
+                    {product.images && product.images.length > 0 ? (
+                      <ProductImages>
+                         {product.images.slice(0, 3).map((image, index) => (
+                          <ProductImage
+                            key={image.id}
+                             src={getProductImageUrl(image.image_url)}
+                            alt={`Фото ${index + 1}`}
+                            onClick={() => openImageModal(product.images, product.id)}
+                          />
+                        ))}
+                        {product.images.length > 3 && (
+                          <div style={{
+                            width: '32px',
+                            height: '32px',
+                            background: '#f8f9fa',
+                            borderRadius: '4px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: '10px',
+                            color: '#6c757d',
+                            cursor: 'pointer',
+                            border: '1px solid #e9ecef'
+                          }} onClick={() => openImageModal(product.images)}>
+                            +{product.images.length - 3}
+                          </div>
+                        )}
+                      </ProductImages>
+                    ) : (
+                      <div style={{ color: '#adb5bd', fontSize: '0.85rem', textAlign: 'center' }}>
+                        Нет фото
+                      </div>
+                    )}
+                  </Td>
+                )}
+                <Td className="price" expanded={showExpandedColumns}>{product.price_per_day ? `${product.price_per_day} ₽/день` : 'Не указана'}</Td>
+                <Td className="status" expanded={showExpandedColumns}>
                                      <StatusBadge className={product.status}>
                      {product.status === 'active' ? 'Активен' : 
                       product.status === 'moderation' ? 'На модерации' : 
@@ -1377,7 +2118,7 @@ const SellerDashboard = () => {
                       product.status === 'inactive' ? 'Неактивен' : 'Неизвестно'}
                    </StatusBadge>
                 </Td>
-                <Td>
+                <Td className="store" expanded={showExpandedColumns}>
                   <VisibilityToggle
                     isVisible={product.show_in_store !== false}
                     onClick={() => handleToggleStoreVisibility(product.id, product.show_in_store !== false)}
@@ -1386,35 +2127,85 @@ const SellerDashboard = () => {
                     {product.show_in_store !== false ? 'Виден' : 'Скрыт'}
                   </VisibilityToggle>
                 </Td>
-                <Td>
-                  <ProductViewsCell 
-                    productId={product.id} 
-                    initialViews={product.views_count || 0} 
-                  />
-                </Td>
-                <Td>{product.bookings_count || 0}</Td>
-                                 <Td>
-                   <ActionButton 
-                     className="edit" 
-                     onClick={() => handleEditProduct(product)}
-                   >
-                     Редактировать
-                   </ActionButton>
-                   {product.status === 'inactive' ? (
+                {showExpandedColumns && (
+                  <Td className="views">
+                    <ProductViewsCell 
+                      productId={product.id} 
+                      initialViews={product.views_count || 0} 
+                    />
+                  </Td>
+                )}
+                {showExpandedColumns && <Td className="bookings">{product.total_bookings || 0}/{product.active_bookings || 0}</Td>}
+                                 <Td className="actions">
+                   <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                      <ActionButton 
-                       className="add" 
-                       onClick={() => handleRestoreProduct(product.id)}
+                       className="edit" 
+                       onClick={() => handleEditProduct(product)}
+                       style={{ 
+                         fontSize: '0.8rem', 
+                         padding: '6px 8px',
+                         borderRadius: '6px',
+                         display: 'flex',
+                         alignItems: 'center',
+                         justifyContent: 'center',
+                         gap: '4px'
+                       }}
                      >
-                       Восстановить
+                       ✏️ Редактировать
                      </ActionButton>
-                   ) : (
+                     
                      <ActionButton 
-                       className="delete" 
-                       onClick={() => handleArchiveProduct(product.id)}
+                       onClick={() => openImageManagerModal(product)}
+                       style={{ 
+                         fontSize: '0.8rem', 
+                         padding: '6px 8px',
+                         borderRadius: '6px',
+                         background: '#3498db',
+                         color: 'white',
+                         border: 'none',
+                         display: 'flex',
+                         alignItems: 'center',
+                         justifyContent: 'center',
+                         gap: '4px'
+                       }}
                      >
-                       Архивировать
+                       📷 Фото
                      </ActionButton>
-                   )}
+                     
+                     {product.status === 'inactive' ? (
+                       <ActionButton 
+                         className="add" 
+                         onClick={() => handleRestoreProduct(product.id)}
+                         style={{ 
+                           fontSize: '0.8rem', 
+                           padding: '6px 8px',
+                           borderRadius: '6px',
+                           display: 'flex',
+                           alignItems: 'center',
+                           justifyContent: 'center',
+                           gap: '4px'
+                         }}
+                       >
+                         🔄 Восстановить
+                       </ActionButton>
+                     ) : (
+                       <ActionButton 
+                         className="delete" 
+                         onClick={() => handleArchiveProduct(product.id)}
+                         style={{ 
+                           fontSize: '0.8rem', 
+                           padding: '6px 8px',
+                           borderRadius: '6px',
+                           display: 'flex',
+                           alignItems: 'center',
+                           justifyContent: 'center',
+                           gap: '4px'
+                         }}
+                       >
+                         🗂️ Архивировать
+                       </ActionButton>
+                     )}
+                   </div>
                  </Td>
               </tr>
             ))
@@ -1452,7 +2243,7 @@ const SellerDashboard = () => {
               </Td>
               <Td>{order.amount}</Td>
               <Td>
-                <ActionButton className="edit">Изменить статус</ActionButton>
+                <ActionButton className="edit">Статус</ActionButton>
               </Td>
             </tr>
           ))}
@@ -1461,22 +2252,47 @@ const SellerDashboard = () => {
     </div>
   );
 
-  const renderBookings = () => (
-    <div>
-      {/* Секция необходимых отзывов */}
-      <RequiredReviewsSection userRole="seller" data-section="reviews" />
-      
-      <h2>Бронирования</h2>
-      {bookingsLoading ? (
-        <div>Загрузка бронирований...</div>
-      ) : bookings.length === 0 ? (
-        <EmptyState>
-          <div>У вас пока нет бронирований</div>
-          <div style={{ marginTop: '10px', fontSize: '0.9rem', color: '#6c757d' }}>
-            Когда клиенты будут бронировать ваши товары, они появятся здесь
-          </div>
-        </EmptyState>
-      ) : (
+  const renderBookings = () => {
+    const filteredBookings = filterBookingsByTab(bookings);
+    
+    return (
+      <div>
+        <h2>Бронирования</h2>
+        
+        {/* Подвкладки */}
+        <SubTabsContainer>
+          <SubTabButton 
+            active={activeBookingTab === 'active'} 
+            onClick={() => setActiveBookingTab('active')}
+          >
+            📅 Активные
+          </SubTabButton>
+          <SubTabButton 
+            active={activeBookingTab === 'completed'} 
+            onClick={() => setActiveBookingTab('completed')}
+          >
+            ✅ Завершенные
+          </SubTabButton>
+        </SubTabsContainer>
+
+        {bookingsLoading ? (
+          <div>Загрузка бронирований...</div>
+        ) : filteredBookings.length === 0 ? (
+          <EmptyState>
+            <div>
+              {activeBookingTab === 'active' 
+                ? 'У вас пока нет активных бронирований' 
+                : 'У вас пока нет завершенных бронирований'
+              }
+            </div>
+            <div style={{ marginTop: '10px', fontSize: '0.9rem', color: '#6c757d' }}>
+              {activeBookingTab === 'active'
+                ? 'Активные бронирования будут отображаться здесь'
+                : 'Завершенные и отмененные бронирования будут отображаться здесь'
+              }
+            </div>
+          </EmptyState>
+        ) : (
         <Table>
           <thead>
             <tr>
@@ -1485,13 +2301,13 @@ const SellerDashboard = () => {
               <Th>Даты</Th>
               <Th>Статус</Th>
               <Th>Сумма</Th>
-              <Th>Изменить статус</Th>
+              <Th>Статус</Th>
               <Th>Договор</Th>
               <Th>Действия</Th>
             </tr>
           </thead>
           <tbody>
-            {bookings.map(booking => (
+            {filteredBookings.map(booking => (
               <tr key={booking.id}>
                 <Td>{booking.product_title}</Td>
                 <Td>{booking.client_first_name} {booking.client_last_name}</Td>
@@ -1589,7 +2405,7 @@ const SellerDashboard = () => {
                 <Td>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
                     <button
-                      onClick={() => openContractModal(booking, 'view')}
+                      onClick={() => handleViewDetails(booking)}
                       style={{
                         background: '#17a2b8',
                         color: 'white',
@@ -1600,43 +2416,68 @@ const SellerDashboard = () => {
                         fontSize: '11px'
                       }}
                     >
-                      📋 Просмотреть
+                      👁️ Детали заказа
                     </button>
                     
                     {/* Статус согласий */}
                     <div style={{ fontSize: '10px', color: '#6c757d' }}>
-                      {booking.client_agreement_accepted ? (
-                        <span style={{ color: '#28a745' }}>✅ Клиент подписал</span>
-                      ) : (
-                        <span style={{ color: '#ffc107' }}>⏳ Ожидает подписи клиента</span>
-                      )}
+                      {(() => {
+                        // Проверяем все источники данных о подписи клиента
+                        const clientSigned = booking.client_agreement_accepted === true || 
+                                             booking.client_contract_data?.['Согласие_клиента'] === 'СОГЛАСЕН' ||
+                                             booking.seller_contract_data?.['Согласие_клиента'] === 'СОГЛАСЕН';
+                        
+                        return clientSigned ? (
+                          <span style={{ color: '#28a745' }}>✅ Клиент подписал</span>
+                        ) : (
+                          <span style={{ color: '#ffc107' }}>⏳ Ожидает подписи клиента</span>
+                        );
+                      })()}
                     </div>
                     
                     <div style={{ fontSize: '10px', color: '#6c757d' }}>
-                      {booking.seller_agreement_accepted ? (
-                        <span style={{ color: '#28a745' }}>✅ Вы подписали</span>
-                      ) : (
-                        <span style={{ color: '#ffc107' }}>⏳ Ожидает вашей подписи</span>
-                      )}
+                      {(() => {
+                        // Проверяем все источники данных о подписи продавца
+                        const sellerSigned = booking.seller_agreement_accepted === true || 
+                                             booking.seller_contract_data?.['Согласие_продавца'] === 'СОГЛАСЕН' ||
+                                             booking.client_contract_data?.['Согласие_продавца'] === 'СОГЛАСЕН';
+                        
+                        return sellerSigned ? (
+                          <span style={{ color: '#28a745' }}>✅ Вы подписали</span>
+                        ) : (
+                          <span style={{ color: '#ffc107' }}>⏳ Ожидает вашей подписи</span>
+                        );
+                      })()}
                     </div>
                     
                     {/* Кнопка скачивания PDF */}
-                    {booking.client_agreement_accepted && booking.seller_agreement_accepted && (
-                      <button
-                        onClick={() => handleDownloadContract(booking.id)}
-                        style={{
-                          background: '#28a745',
-                          color: 'white',
-                          border: 'none',
-                          padding: '6px 12px',
-                          borderRadius: '4px',
-                          cursor: 'pointer',
-                          fontSize: '11px'
-                        }}
-                      >
-                        📄 Скачать PDF
-                      </button>
-                    )}
+                    {(() => {
+                      // Проверяем все источники данных о подписи (как в статусах выше)
+                      const clientSigned = booking.client_agreement_accepted === true || 
+                                         booking.client_contract_data?.['Согласие_клиента'] === 'СОГЛАСЕН' ||
+                                         booking.seller_contract_data?.['Согласие_клиента'] === 'СОГЛАСЕН';
+                      
+                      const sellerSigned = booking.seller_agreement_accepted === true || 
+                                         booking.seller_contract_data?.['Согласие_продавца'] === 'СОГЛАСЕН' ||
+                                         booking.client_contract_data?.['Согласие_продавца'] === 'СОГЛАСЕН';
+                      
+                      return clientSigned && sellerSigned && (
+                        <button
+                          onClick={() => handleDownloadContract(booking.id)}
+                          style={{
+                            background: '#28a745',
+                            color: 'white',
+                            border: 'none',
+                            padding: '6px 12px',
+                            borderRadius: '4px',
+                            cursor: 'pointer',
+                            fontSize: '11px'
+                          }}
+                        >
+                          📄 Скачать PDF
+                        </button>
+                      );
+                    })()}
                   </div>
                 </Td>
                 <Td>
@@ -1665,59 +2506,28 @@ const SellerDashboard = () => {
             ))}
           </tbody>
         </Table>
-      )}
+        )}
+      </div>
+    );
+  };
+
+  const renderReviews = () => (
+    <div>
+      <h2>Необходимые отзывы</h2>
+      <RequiredReviewsSection userRole="seller" data-section="reviews" />
     </div>
   );
 
-  const renderProfile = () => (
-    <div>
-      <h2>Мой профиль</h2>
-      <Form onSubmit={handleProfileSubmit}>
-        <FormGroup>
-          <Label>Имя</Label>
-          <Input 
-            type="text" 
-            name="first_name"
-            value={profileForm.first_name}
-            onChange={handleProfileChange}
-            placeholder="Введите имя"
-          />
-        </FormGroup>
-        <FormGroup>
-          <Label>Фамилия</Label>
-          <Input 
-            type="text" 
-            name="last_name"
-            value={profileForm.last_name}
-            onChange={handleProfileChange}
-            placeholder="Введите фамилию"
-          />
-        </FormGroup>
-        <FormGroup>
-          <Label>Email (неизменяемый)</Label>
-          <Input 
-            type="email" 
-            value={profile.email || ''} 
-            disabled 
-            style={{ backgroundColor: '#f8f9fa', color: '#6c757d' }}
-          />
-        </FormGroup>
-        <FormGroup>
-          <Label>Телефон</Label>
-          <Input 
-            type="tel" 
-            name="phone"
-            value={profileForm.phone}
-            onChange={handleProfileChange}
-            placeholder="Введите номер телефона"
-          />
-        </FormGroup>
-        <SubmitButton type="submit" disabled={profileLoading}>
-          {profileLoading ? 'Сохранение...' : 'Сохранить изменения'}
-        </SubmitButton>
-      </Form>
-    </div>
-  );
+  const renderProfile = () => <SellerProfile />;
+
+  const renderSettings = () => {
+    return (
+      <SellerSettingsContent 
+        initialTab={initialSettingsTab}
+        onTabChange={() => setInitialSettingsTab(null)} // Сброс после первого использования
+      />
+    );
+  };
 
   const renderContent = () => {
     switch (activeMenu) {
@@ -1727,10 +2537,57 @@ const SellerDashboard = () => {
         return renderProducts();
       case 'orders':
         return renderOrders();
+      case 'promotions':
+        return (
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+              <h2>Акции</h2>
+              <ActionButton className="add" onClick={() => setIsCreatePromoOpen(true)}>+ Создать акцию</ActionButton>
+            </div>
+            {promoLoading ? (
+              <div>Загрузка…</div>
+            ) : promotions.length === 0 ? (
+              <EmptyState>У вас пока нет акций</EmptyState>
+            ) : (
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>Обложка</Th>
+                    <Th>Название</Th>
+                    <Th>Цена</Th>
+                    <Th>Статус</Th>
+                    <Th>Период</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {promotions.map(p => (
+                    <tr key={p.id}>
+                      <Td>
+                        {p.cover_image_url ? (
+                          <img src={getProductImageUrl(p.cover_image_url)} alt="cover" style={{ width: 64, height: 48, objectFit: 'cover', borderRadius: 6 }} />
+                        ) : (
+                          <span style={{ color: '#999' }}>нет</span>
+                        )}
+                      </Td>
+                      <Td>{p.title}</Td>
+                      <Td>{p.price} ₽</Td>
+                      <Td>{p.status}</Td>
+                      <Td>{p.starts_at ? new Date(p.starts_at).toLocaleDateString('ru-RU') : '—'}{p.ends_at ? ` — ${new Date(p.ends_at).toLocaleDateString('ru-RU')}` : ''}</Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            )}
+          </div>
+        );
       case 'bookings':
         return renderBookings();
+      case 'reviews':
+        return renderReviews();
       case 'profile':
         return renderProfile();
+      case 'settings':
+        return renderSettings();
       default:
         return <EmptyState>Выберите раздел в меню</EmptyState>;
     }
@@ -1741,6 +2598,22 @@ const SellerDashboard = () => {
       <Header>
         <Title>Панель продавца</Title>
       </Header>
+
+      {/* Виджет заполнения профиля */}
+      <ProfileCompletionWidget
+        onTabChange={(tabId) => {
+          if (tabId === 'general') {
+            // Для "Основная информация" переходим на вкладку "Профиль"
+            setActiveMenu('profile');
+          } else {
+            // Для остальных секций переходим в настройки
+            setInitialSettingsTab(tabId);
+            setActiveMenu('settings');
+          }
+        }}
+        profileData={profileData}
+        activeTab={activeMenu === 'settings' ? 'general' : null}
+      />
       
       <MenuContainer>
         <MenuButton 
@@ -1755,18 +2628,28 @@ const SellerDashboard = () => {
         >
           🛍️ Мои товары
         </MenuButton>
-        <MenuButton 
-          active={activeMenu === 'bookings'} 
-          onClick={() => setActiveMenu('bookings')}
-        >
-          📅 Бронирования
-        </MenuButton>
+        <BookingUpdatesBadge ref={bookingBadgeRef} userRole="seller">
+          <MenuButton 
+            active={activeMenu === 'bookings'} 
+            onClick={() => setActiveMenu('bookings')}
+          >
+            📅 Бронирования
+          </MenuButton>
+        </BookingUpdatesBadge>
         <MenuButton 
           active={activeMenu === 'orders'} 
           onClick={() => setActiveMenu('orders')}
         >
           📋 Заказы
         </MenuButton>
+        <RequiredReviewsBadge ref={reviewBadgeRef} userRole="seller">
+          <MenuButton 
+            active={activeMenu === 'reviews'} 
+            onClick={() => setActiveMenu('reviews')}
+          >
+            📝 Необходимые отзывы
+          </MenuButton>
+        </RequiredReviewsBadge>
         <MenuButton 
           active={activeMenu === 'profile'} 
           onClick={() => setActiveMenu('profile')}
@@ -1774,14 +2657,21 @@ const SellerDashboard = () => {
           👤 Профиль
         </MenuButton>
         <MenuButton 
-          onClick={() => window.open(`/seller/${user?.id}`, '_blank')}
+          onClick={() => navigate(`/seller/${user?.id}`)}
         >
           🏪 Мой магазин
         </MenuButton>
         <MenuButton 
-          onClick={() => window.open('/seller/settings', '_blank')}
+          active={activeMenu === 'settings'} 
+          onClick={() => setActiveMenu('settings')}
         >
           ⚙️ Редактор магазина
+        </MenuButton>
+        <MenuButton 
+          active={activeMenu === 'promotions'} 
+          onClick={() => setActiveMenu('promotions')}
+        >
+          🎉 Акции
         </MenuButton>
       </MenuContainer>
       
@@ -1790,6 +2680,71 @@ const SellerDashboard = () => {
         {error && <div style={{ color: 'red', marginBottom: '20px' }}>{error}</div>}
         {renderContent()}
       </ContentArea>
+
+      {/* Модалка создания акции */}
+      {isCreatePromoOpen && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }} onClick={() => setIsCreatePromoOpen(false)}>
+          <div style={{ background: 'white', padding: 24, borderRadius: 12, width: '95%', maxWidth: 700 }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ marginTop: 0 }}>Создать акцию</h3>
+            <Form onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                const fd = new FormData();
+                fd.append('title', promoForm.title);
+                if (promoForm.description) fd.append('description', promoForm.description);
+                fd.append('price', promoForm.price);
+                if (promoForm.starts_at) fd.append('starts_at', promoForm.starts_at);
+                if (promoForm.ends_at) fd.append('ends_at', promoForm.ends_at);
+                fd.append('product_ids', JSON.stringify(promoForm.product_ids));
+                if (promoForm.cover) fd.append('cover', promoForm.cover);
+                const res = await promotionsAPI.createPromotion(fd);
+                if (res.data.success) {
+                  setPromotions(prev => [res.data.promotion, ...prev]);
+                  setIsCreatePromoOpen(false);
+                }
+              } catch (e) {
+                alert(apiUtils.handleError(e).message || 'Ошибка создания акции');
+              }
+            }}>
+              <FormGroup>
+                <Label>Название *</Label>
+                <Input name="title" value={promoForm.title} onChange={(e) => setPromoForm(prev => ({ ...prev, title: e.target.value }))} required placeholder="Например, Свадебный пакет" />
+              </FormGroup>
+              <FormGroup>
+                <Label>Описание</Label>
+                <TextArea name="description" value={promoForm.description} onChange={(e) => setPromoForm(prev => ({ ...prev, description: e.target.value }))} placeholder="Краткое описание" />
+              </FormGroup>
+              <FormGroup>
+                <Label>Обложка</Label>
+                <Input type="file" accept="image/*" onChange={(e) => setPromoForm(prev => ({ ...prev, cover: e.target.files?.[0] || null }))} />
+              </FormGroup>
+              <FormGroup>
+                <Label>Товары (минимум 2) *</Label>
+                <select multiple value={promoForm.product_ids} onChange={(e) => setPromoForm(prev => ({ ...prev, product_ids: Array.from(e.target.selectedOptions).map(o => o.value) }))} style={{ minHeight: 120, border: '2px solid #dee2e6', borderRadius: 10, padding: 8 }} required>
+                  {products.map(p => (
+                    <option key={p.id} value={p.id}>{p.title} — {p.price_per_day ? `${p.price_per_day} ₽/день` : 'без цены'}</option>
+                  ))}
+                </select>
+              </FormGroup>
+              <FormGroup>
+                <Label>Цена акции (≤ суммы товаров) *</Label>
+                <Input name="price" type="number" min="0" step="0.01" value={promoForm.price} onChange={(e) => setPromoForm(prev => ({ ...prev, price: e.target.value }))} required placeholder="0.00" />
+              </FormGroup>
+              <FormGroup>
+                <Label>Срок действия (опционально)</Label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                  <Input type="date" name="starts_at" value={promoForm.starts_at} onChange={(e) => setPromoForm(prev => ({ ...prev, starts_at: e.target.value }))} />
+                  <Input type="date" name="ends_at" value={promoForm.ends_at} onChange={(e) => setPromoForm(prev => ({ ...prev, ends_at: e.target.value }))} />
+                </div>
+              </FormGroup>
+              <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', marginTop: 8 }}>
+                <button type="button" onClick={() => setIsCreatePromoOpen(false)} style={{ padding: '10px 16px', borderRadius: 8, border: '1px solid #ddd', background: '#f8f9fa', cursor: 'pointer' }}>Отмена</button>
+                <SubmitButton type="submit">Сохранить</SubmitButton>
+              </div>
+            </Form>
+          </div>
+        </div>
+      )}
 
       {/* Модальное окно добавления продукта */}
       <AddProductModal
@@ -1816,7 +2771,7 @@ const SellerDashboard = () => {
               </SliderButton>
             )}
             <ModalImage
-              src={`${(process.env.REACT_APP_API_URL ? process.env.REACT_APP_API_URL.replace('/api','') : window.location.origin.replace(':3000', ':3001'))}${imageModal.images[imageModal.currentIndex].image_url?.startsWith('/') ? '' : '/'}${imageModal.images[imageModal.currentIndex].image_url}`}
+              src={getProductImageUrl(imageModal.images[imageModal.currentIndex].image_url)}
               alt={`Фото ${imageModal.currentIndex + 1}`}
             />
             {imageModal.images.length > 1 && (
@@ -1835,6 +2790,15 @@ const SellerDashboard = () => {
           </ImageSlider>
         </ImageModal>
       )}
+
+      {/* Модальное окно управления изображениями */}
+      <ProductImageManagerModal
+        isOpen={imageManagerModal.isOpen}
+        onClose={closeImageManagerModal}
+        productId={imageManagerModal.productId}
+        productTitle={imageManagerModal.productTitle}
+        onImagesUpdated={handleImagesUpdated}
+      />
 
       {/* Модальное окно договора */}
       {showContractModal && contractToView && (
@@ -1859,6 +2823,19 @@ const SellerDashboard = () => {
 
       {/* Уведомление о необходимости оставить отзыв */}
       <ReviewNotification onShowReviews={scrollToReviews} />
+
+      {/* Модальное окно деталей бронирования */}
+      {showDetailsModal && selectedBooking && (
+        <BookingDetailsModal
+          isOpen={showDetailsModal}
+          onClose={closeDetailsModal}
+          booking={selectedBooking}
+          onViewContract={(booking) => openContractModal(booking, 'view')}
+          onDownloadContract={handleDownloadContract}
+          onStatusChange={handleStatusChange}
+          userRole="seller"
+        />
+      )}
     </DashboardContainer>
   );
 };

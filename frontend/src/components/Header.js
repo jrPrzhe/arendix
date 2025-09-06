@@ -22,48 +22,73 @@ import {
 } from 'react-icons/fa';
 import { useAuth } from '../utils/authContext';
 import { useCart } from '../utils/cartContext';
+import { useCity } from '../utils/cityContext';
 import { categoriesAPI } from '../utils/api';
 import UnreadMessagesBadge from './UnreadMessagesBadge';
 import UnreadNotificationsBadge from './UnreadNotificationsBadge';
 import ThemeToggle from './ThemeToggle';
+import SearchDropdown from './SearchDropdown';
+import CitySelector from './CitySelector';
 
 const HeaderContainer = styled.header`
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
-  background: rgba(var(--bg-primary-rgb), 0.95);
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--border-primary);
+  background: linear-gradient(135deg, rgba(var(--bg-primary-rgb), 0.98) 0%, rgba(var(--bg-secondary-rgb), 0.95) 100%);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid rgba(var(--border-primary-rgb), 0.2);
   z-index: 1000;
   padding: 0 2rem;
-  height: 80px;
+  height: 85px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
 
   @media (max-width: 768px) {
     padding: 0 1rem;
+    height: 75px;
   }
 `;
 
 const Logo = styled(Link)`
-  font-size: 1.8rem;
-  font-weight: 700;
-  color: var(--accent-primary);
+  font-size: 2rem;
+  font-weight: 800;
+  color: var(--accent-warning);
   text-decoration: none;
+  background: linear-gradient(135deg, var(--accent-warning) 0%, var(--accent-primary) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  filter: drop-shadow(0 2px 4px rgba(var(--accent-warning-rgb), 0.3));
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   
   &:hover {
-    color: var(--accent-primary);
-    opacity: 0.8;
+    transform: translateY(-2px);
+    filter: drop-shadow(0 4px 8px rgba(var(--accent-warning-rgb), 0.4));
+  }
+
+  @media (max-width: 768px) {
+    font-size: 1.6rem;
   }
 `;
 
 const SearchContainer = styled.div`
   flex: 1;
-  max-width: 500px;
-  margin: 0 2rem;
+  max-width: 700px;
+  margin: 0 2.5rem;
   position: relative;
+
+  @media (max-width: 1400px) {
+    max-width: 600px;
+    margin: 0 2rem;
+  }
+
+  @media (max-width: 1200px) {
+    max-width: 500px;
+    margin: 0 1.5rem;
+  }
 
   @media (max-width: 768px) {
     display: none;
@@ -72,37 +97,64 @@ const SearchContainer = styled.div`
 
 const SearchInput = styled.input`
   width: 100%;
-  padding: 0.75rem 1rem 0.75rem 3rem;
-  border: 2px solid var(--border-primary);
-  border-radius: 25px;
-  font-size: 1rem;
-  background: var(--bg-card);
+  padding: 1.1rem 1.2rem 1.1rem 4rem;
+  border: 2px solid rgba(var(--border-primary-rgb), 0.3);
+  border-radius: 35px;
+  font-size: 1.05rem;
+  background: linear-gradient(135deg, rgba(var(--bg-card-rgb), 0.8) 0%, rgba(var(--bg-secondary-rgb), 0.6) 100%);
   color: var(--text-primary);
-  transition: all 0.3s ease;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+  backdrop-filter: blur(15px);
 
   &:focus {
     outline: none;
-    border-color: var(--accent-primary);
-    box-shadow: 0 0 0 3px rgba(var(--accent-primary-rgb), 0.1);
+    border-color: var(--accent-warning);
+    box-shadow: 0 0 0 4px rgba(var(--accent-warning-rgb), 0.15), 0 12px 40px rgba(0, 0, 0, 0.12);
+    transform: translateY(-3px);
+    background: linear-gradient(135deg, rgba(var(--bg-primary-rgb), 0.9) 0%, rgba(var(--bg-card-rgb), 0.8) 100%);
   }
 
   &::placeholder {
     color: var(--text-muted);
+    font-weight: 500;
+    opacity: 0.8;
+  }
+
+  &:hover {
+    border-color: rgba(var(--accent-warning-rgb), 0.5);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+    transform: translateY(-1px);
   }
 `;
 
 const SearchIcon = styled(FaSearch)`
   position: absolute;
-  left: 1rem;
+  left: 1.5rem;
   top: 50%;
   transform: translateY(-50%);
-  color: var(--text-secondary);
+  color: var(--accent-warning);
+  font-size: 1.2rem;
+  filter: drop-shadow(0 2px 4px rgba(var(--accent-warning-rgb), 0.4));
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  pointer-events: none;
+
+  ${SearchInput}:focus + & {
+    color: var(--accent-warning);
+    transform: translateY(-50%) scale(1.15);
+    filter: drop-shadow(0 4px 8px rgba(var(--accent-warning-rgb), 0.6));
+  }
 `;
 
 const Nav = styled.nav`
   display: flex;
   align-items: center;
-  gap: 1.5rem;
+  gap: 2rem;
+  margin-left: 1rem;
+
+  @media (max-width: 1200px) {
+    gap: 1.5rem;
+  }
 
   @media (max-width: 768px) {
     display: none;
@@ -111,14 +163,29 @@ const Nav = styled.nav`
 
 const NavLink = styled(Link)`
   color: var(--text-primary);
-  font-weight: 500;
-  padding: 0.5rem 1rem;
-  border-radius: 8px;
-  transition: all 0.3s ease;
+  font-weight: 600;
+  font-size: 1rem;
+  padding: 0.75rem 1.25rem;
+  border-radius: 12px;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  text-decoration: none;
+  position: relative;
+  background: transparent;
 
   &:hover {
-    background: var(--bg-secondary);
-    color: var(--accent-primary);
+    background: linear-gradient(135deg, rgba(var(--accent-warning-rgb), 0.1) 0%, rgba(var(--accent-warning-rgb), 0.05) 100%);
+    color: var(--accent-warning);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(var(--accent-warning-rgb), 0.15);
+  }
+
+  &:active {
+    transform: translateY(0);
+  }
+
+  @media (max-width: 1200px) {
+    padding: 0.6rem 1rem;
+    font-size: 0.95rem;
   }
 `;
 
@@ -129,73 +196,106 @@ const CategoriesDropdown = styled.div`
 
 const CategoriesButton = styled.button`
   color: var(--text-primary);
-  font-weight: 500;
-  padding: 0.5rem 1rem;
+  font-weight: 600;
+  font-size: 1rem;
+  padding: 0.75rem 1.25rem;
   border: none;
-  background: none;
-  border-radius: 8px;
+  background: transparent;
+  border-radius: 12px;
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.5rem;
+  text-decoration: none;
 
   &:hover {
-    background: var(--bg-secondary);
-    color: var(--accent-primary);
+    background: linear-gradient(135deg, rgba(var(--accent-warning-rgb), 0.1) 0%, rgba(var(--accent-warning-rgb), 0.05) 100%);
+    color: var(--accent-warning);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(var(--accent-warning-rgb), 0.15);
+  }
+
+  &:active {
+    transform: translateY(0);
+  }
+
+  @media (max-width: 1200px) {
+    padding: 0.6rem 1rem;
+    font-size: 0.95rem;
   }
 `;
 
 const CategoriesMenu = styled(motion.div)`
   position: absolute;
-  top: 100%;
+  top: calc(100% + 0.5rem);
   left: 0;
-  background: var(--bg-card);
-  border: 1px solid var(--border-primary);
-  border-radius: 8px;
-  box-shadow: var(--shadow-md);
-  min-width: 200px;
+  background: linear-gradient(135deg, var(--bg-card) 0%, var(--bg-secondary) 100%);
+  border: 1px solid rgba(var(--border-primary-rgb), 0.2);
+  border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15);
+  min-width: 220px;
   z-index: 1001;
   overflow: hidden;
-  margin-top: 0.5rem;
+  backdrop-filter: blur(20px);
 `;
 
 const CategoryItem = styled(Link)`
   display: block;
-  padding: 0.75rem 1rem;
+  padding: 1rem 1.5rem;
   color: var(--text-primary);
   text-decoration: none;
-  transition: background-color 0.2s;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  font-weight: 500;
 
   &:hover {
-    background: var(--bg-secondary);
-    color: var(--accent-primary);
+    background: linear-gradient(135deg, rgba(var(--accent-warning-rgb), 0.1) 0%, rgba(var(--accent-warning-rgb), 0.05) 100%);
+    color: var(--accent-warning);
+    transform: translateX(4px);
   }
 
   &:not(:last-child) {
-    border-bottom: 1px solid var(--border-secondary);
+    border-bottom: 1px solid rgba(var(--border-secondary-rgb), 0.3);
   }
 `;
 
 const UserActions = styled.div`
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: 1.5rem;
+  margin-left: 1rem;
+
+  @media (max-width: 1200px) {
+    gap: 1rem;
+  }
 `;
 
 const IconButton = styled(motion.button)`
-  background: none;
-  border: none;
-  padding: 0.5rem;
-  border-radius: 50%;
+  background: linear-gradient(135deg, rgba(var(--bg-card-rgb), 0.8) 0%, rgba(var(--bg-secondary-rgb), 0.6) 100%);
+  border: 2px solid rgba(var(--border-primary-rgb), 0.3);
+  padding: 0.75rem;
+  border-radius: 12px;
   color: var(--text-secondary);
   cursor: pointer;
   position: relative;
-  transition: all 0.3s ease;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
 
   &:hover {
-    background: var(--bg-secondary);
-    color: var(--accent-primary);
+    background: linear-gradient(135deg, rgba(var(--accent-warning-rgb), 0.1) 0%, rgba(var(--accent-warning-rgb), 0.05) 100%);
+    border-color: var(--accent-warning);
+    color: var(--accent-warning);
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(var(--accent-warning-rgb), 0.15);
+  }
+
+  &:active {
+    transform: translateY(0);
+  }
+
+  @media (max-width: 1200px) {
+    padding: 0.6rem;
   }
 `;
 
@@ -276,11 +376,11 @@ const AuthButton = styled(Link)`
   transition: all 0.2s;
 
   &.primary {
-    background: var(--accent-primary);
+    background: var(--accent-warning);
     color: var(--text-inverse);
 
     &:hover {
-      background: var(--accent-primary);
+      background: var(--accent-warning);
       opacity: 0.9;
     }
   }
@@ -293,6 +393,35 @@ const AuthButton = styled(Link)`
     &:hover {
       background: var(--bg-secondary);
     }
+  }
+`;
+
+const SellersButton = styled(Link)`
+  padding: 0.75rem 1.5rem;
+  border-radius: 12px;
+  font-weight: 600;
+  font-size: 1rem;
+  text-decoration: none;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--accent-warning) 0%, var(--accent-primary) 100%);
+  color: white;
+  box-shadow: 0 4px 12px rgba(var(--accent-warning-rgb), 0.3);
+
+  &:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 8px 25px rgba(var(--accent-warning-rgb), 0.4);
+    background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-warning) 100%);
+  }
+
+  &:active {
+    transform: translateY(-1px);
+  }
+
+  @media (max-width: 1200px) {
+    padding: 0.6rem 1.2rem;
+    font-size: 0.95rem;
   }
 `;
 
@@ -358,22 +487,40 @@ const MobileNavLink = styled(Link)`
 
   &:hover {
     background: var(--bg-secondary);
-    color: var(--accent-primary);
+    color: var(--accent-warning);
   }
 `;
 
 function Header() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [isSearchDropdownVisible, setIsSearchDropdownVisible] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isCategoriesMenuOpen, setIsCategoriesMenuOpen] = useState(false);
   const [categories, setCategories] = useState([]);
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const { itemCount } = useCart();
+  const { selectedCity, updateSelectedCity } = useCity();
   const userMenuRef = useRef(null);
   const userMenuContainerRef = useRef(null);
   const categoriesMenuRef = useRef(null);
+
+  // Отладочная информация
+  useEffect(() => {
+    console.log('🔍 Header - Состояние пользователя:', {
+      user: user ? {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        firstName: user.first_name,
+        lastName: user.last_name
+      } : null,
+      token: localStorage.getItem('token') ? 'Присутствует' : 'Отсутствует',
+      tokenPreview: localStorage.getItem('token') ? 
+        localStorage.getItem('token').substring(0, 20) + '...' : 'Нет'
+    });
+  }, [user]);
 
   const loadCategories = React.useCallback(async () => {
     try {
@@ -389,8 +536,29 @@ function Header() {
   const handleSearch = (e) => {
     e.preventDefault();
     if (searchQuery.trim()) {
-      navigate(`/?search=${encodeURIComponent(searchQuery.trim())}`);
+      navigate(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
+      setIsSearchDropdownVisible(false);
     }
+  };
+
+  const handleSearchInputChange = (e) => {
+    const value = e.target.value;
+    setSearchQuery(value);
+    setIsSearchDropdownVisible(value.trim().length >= 2);
+  };
+
+  const handleSearchInputFocus = () => {
+    if (searchQuery.trim().length >= 2) {
+      setIsSearchDropdownVisible(true);
+    }
+  };
+
+  const closeSearchDropdown = () => {
+    setIsSearchDropdownVisible(false);
+  };
+
+  const handleSearchResultClick = () => {
+    setIsSearchDropdownVisible(false);
   };
 
   const toggleMobileMenu = () => {
@@ -465,18 +633,30 @@ function Header() {
   return (
     <>
       <HeaderContainer>
-        <Logo to="/">Arenda</Logo>
+        <Logo to="/">Arendix</Logo>
+        
+        <CitySelector 
+          selectedCity={selectedCity}
+          onCityChange={updateSelectedCity}
+        />
         
         <SearchContainer>
           <form onSubmit={handleSearch}>
             <SearchInput
               type="text"
-              placeholder="Поиск декоративных элементов..."
+              placeholder="Поиск товаров, магазинов, категорий..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={handleSearchInputChange}
+              onFocus={handleSearchInputFocus}
             />
             <SearchIcon />
           </form>
+          <SearchDropdown
+            searchQuery={searchQuery}
+            isVisible={isSearchDropdownVisible}
+            onClose={closeSearchDropdown}
+            onResultClick={handleSearchResultClick}
+          />
         </SearchContainer>
 
         <Nav>
@@ -510,8 +690,11 @@ function Header() {
               </CategoriesMenu>
             )}
           </CategoriesDropdown>
+          <NavLink to="/news">Новости</NavLink>
           <NavLink to="/about">О нас</NavLink>
-          <NavLink to="/contact">Контакты</NavLink>
+          <SellersButton to="/sellers">
+            Продавцам
+          </SellersButton>
         </Nav>
 
         <UserActions>
@@ -526,6 +709,7 @@ function Header() {
                 <FaHeart />
               </IconButton>
               
+              {/* Корзина скрыта
               <IconButton
                 whileHover={{ scale: 1.1 }}
                 whileTap={{ scale: 0.95 }}
@@ -534,6 +718,7 @@ function Header() {
                 <FaShoppingCart />
                 {itemCount > 0 && <Badge>{itemCount}</Badge>}
               </IconButton>
+              */}
               
               <UnreadMessagesBadge>
                 <IconButton
@@ -610,6 +795,10 @@ function Header() {
                         Заказы
                       </UserMenuItem>
                       <UserMenuItem onClick={() => {
+                        console.log('🔍 Переход в редактор магазина...');
+                        console.log('👤 Пользователь:', user);
+                        console.log('🔑 Токен:', localStorage.getItem('token') ? 'Присутствует' : 'Отсутствует');
+                        console.log('🎯 Роль:', user?.role);
                         navigate('/seller/settings');
                         setIsUserMenuOpen(false);
                       }}>
@@ -797,10 +986,12 @@ function Header() {
                    <FaHeart style={{ marginRight: '0.5rem' }} />
                    Избранное
                  </MobileNavLink>
+                 {/* Корзина скрыта
                  <MobileNavLink to="/cart" onClick={() => handleMobileNavigation('/cart')}>
                    <FaShoppingCart style={{ marginRight: '0.5rem' }} />
                    Корзина
                  </MobileNavLink>
+                 */}
                  <MobileNavLink to="/" onClick={handleLogout}>
                    <FaSignOutAlt style={{ marginRight: '0.5rem' }} />
                    Выйти

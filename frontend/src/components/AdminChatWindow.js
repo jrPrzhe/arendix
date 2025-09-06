@@ -214,7 +214,13 @@ const AdminChatWindow = ({ chat, currentUser }) => {
     <ChatContainer>
       <ChatHeader>
         <ChatTitle>
-          Чат между {chat.user1_first_name} {chat.user1_last_name} и {chat.user2_first_name} {chat.user2_last_name}
+          Чат между {chat.user1_role === 'client' 
+            ? `${chat.user1_first_name} ${chat.user1_last_name?.charAt(0)}***`
+            : (chat.user1_store_name || `${chat.user1_first_name} ${chat.user1_last_name}`)
+          } и {chat.user2_role === 'client'
+            ? `${chat.user2_first_name} ${chat.user2_last_name?.charAt(0)}***` 
+            : (chat.user2_store_name || `${chat.user2_first_name} ${chat.user2_last_name}`)
+          }
         </ChatTitle>
         <ChatSubtitle>
           {chat.user1_email} ↔ {chat.user2_email}

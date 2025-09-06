@@ -1,80 +1,94 @@
 import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
-import { FaStar, FaRegStar, FaExclamationTriangle, FaCheckCircle } from 'react-icons/fa';
+import { FaStar, FaRegStar, FaExclamationTriangle, FaCheckCircle, FaPencilAlt } from 'react-icons/fa';
 import { reviewsAPI } from '../utils/api';
 import ReviewModal from './ReviewModal';
+import { useTheme } from '../utils/themeContext';
 
 const Container = styled.div`
-  background: white;
-  border-radius: 12px;
-  padding: 1.5rem;
-  margin-bottom: 2rem;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
-  border: 1px solid #e5e7eb;
+  background: var(--bg-card);
+  border-radius: 16px;
+  padding: 24px;
+  margin-bottom: 24px;
+  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--border-primary);
+  transition: all 0.3s ease;
 `;
 
 const Header = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 1.5rem;
-  padding-bottom: 1rem;
-  border-bottom: 2px solid #f3f4f6;
+  margin-bottom: 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-primary);
 `;
 
 const Title = styled.h3`
-  font-size: 1.25rem;
+  font-size: 18px;
   font-weight: 600;
-  color: #1f2937;
+  color: var(--text-primary);
   margin: 0;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 12px;
 `;
 
 const Badge = styled.span`
-  background: #ef4444;
+  background: #ff4d4d;
   color: white;
-  padding: 0.25rem 0.75rem;
-  border-radius: 9999px;
-  font-size: 0.875rem;
+  padding: 4px 8px;
+  border-radius: 12px;
+  font-size: 12px;
   font-weight: 600;
+  display: inline-block;
 `;
 
 const EmptyState = styled.div`
   text-align: center;
-  padding: 2rem;
-  color: #6b7280;
+  padding: 48px 24px;
+  color: var(--text-secondary);
 `;
 
 const EmptyIcon = styled.div`
-  font-size: 3rem;
-  margin-bottom: 1rem;
-  color: #d1d5db;
+  font-size: 48px;
+  margin-bottom: 16px;
+  color: var(--text-muted);
 `;
 
 const EmptyText = styled.p`
-  font-size: 1.1rem;
+  font-size: 16px;
   margin: 0;
-  color: #6b7280;
+  color: var(--text-secondary);
+  
+  &.subtitle {
+    font-size: 14px;
+    margin-top: 8px;
+    color: var(--text-muted);
+  }
 `;
 
 const ReviewsList = styled.div`
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 16px;
 `;
 
 const ReviewCard = styled.div`
-  background: #f8fafc;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  padding: 1.5rem;
-  transition: all 0.2s ease;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-secondary);
+  border-radius: 12px;
+  padding: 24px;
+  transition: all 0.3s ease;
   
   &:hover {
-    border-color: #3b82f6;
-    box-shadow: 0 2px 4px rgba(59, 130, 246, 0.1);
+    border-color: var(--accent-primary);
+    box-shadow: var(--shadow-md);
+    transform: translateY(-2px);
+  }
+  
+  &:last-child {
+    border-bottom: 1px solid var(--border-secondary);
   }
 `;
 
@@ -82,7 +96,7 @@ const ReviewHeader = styled.div`
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 1rem;
+  margin-bottom: 16px;
 `;
 
 const ReviewInfo = styled.div`
@@ -90,61 +104,75 @@ const ReviewInfo = styled.div`
 `;
 
 const ProductTitle = styled.h4`
-  font-size: 1.1rem;
-  font-weight: 600;
-  color: #1f2937;
-  margin: 0 0 0.5rem 0;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--text-primary);
+  margin: 0 0 8px 0;
 `;
 
 const ReviewTarget = styled.div`
-  font-size: 0.9rem;
-  color: #6b7280;
-  margin-bottom: 0.5rem;
+  font-size: 14px;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
 `;
 
 const ReviewDates = styled.div`
-  font-size: 0.85rem;
-  color: #9ca3af;
+  font-size: 12px;
+  color: var(--text-muted);
 `;
 
 const ReviewButton = styled.button`
-  background: #3b82f6;
+  background: #7b1fa2;
   color: white;
   border: none;
-  padding: 0.5rem 1rem;
-  border-radius: 6px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 14px;
   font-weight: 500;
   cursor: pointer;
-  transition: background-color 0.2s ease;
+  transition: all 0.2s ease;
   white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   
   &:hover {
-    background: #2563eb;
+    background: #6a1b9a;
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-md);
+  }
+  
+  &:active {
+    transform: translateY(0);
   }
   
   &:disabled {
-    background: #9ca3af;
+    background: var(--text-muted);
     cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
   }
 `;
 
 const LoadingSpinner = styled.div`
   display: flex;
   justify-content: center;
-  padding: 2rem;
-  color: #6b7280;
+  padding: 48px 24px;
+  color: var(--text-secondary);
+  font-size: 16px;
 `;
 
 const ErrorMessage = styled.div`
   background: #fef2f2;
   border: 1px solid #fecaca;
   color: #dc2626;
-  padding: 1rem;
+  padding: 16px;
   border-radius: 8px;
-  margin-bottom: 1rem;
+  margin-bottom: 16px;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 8px;
+  font-size: 14px;
 `;
 
 const RequiredReviewsSection = ({ userRole }) => {
@@ -156,6 +184,7 @@ const RequiredReviewsSection = ({ userRole }) => {
     booking: null
   });
   const [submittingReview, setSubmittingReview] = useState(false);
+  const { isDark } = useTheme();
 
   useEffect(() => {
     loadRequiredReviews();
@@ -266,7 +295,7 @@ const RequiredReviewsSection = ({ userRole }) => {
         <EmptyState>
           <EmptyIcon>✅</EmptyIcon>
           <EmptyText>Все отзывы оставлены!</EmptyText>
-          <EmptyText style={{ fontSize: '0.9rem', marginTop: '0.5rem' }}>
+          <EmptyText className="subtitle">
             У вас нет незавершенных отзывов
           </EmptyText>
         </EmptyState>
@@ -298,6 +327,7 @@ const RequiredReviewsSection = ({ userRole }) => {
                   </ReviewDates>
                 </ReviewInfo>
                 <ReviewButton onClick={() => openReviewModal(review)}>
+                  <FaPencilAlt />
                   Оставить отзыв
                 </ReviewButton>
               </ReviewHeader>

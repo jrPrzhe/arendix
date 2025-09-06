@@ -1128,7 +1128,10 @@ function BookingsPage() {
         response = await bookingsAPI.getAllBookings();
       } else if (user && user.role === 'client') {
         console.log('👤 Загрузка бронирований клиента...');
-        response = await clientAPI.getBookings();
+        response = await bookingsAPI.getUserBookings({ role: 'client' });
+      } else if (user && user.role === 'seller') {
+        console.log('🏪 Загрузка бронирований продавца...');
+        response = await bookingsAPI.getUserBookings({ role: 'seller' });
       } else {
         console.log('👤 Загрузка бронирований пользователя...');
         response = await bookingsAPI.getUserBookings();
@@ -1171,51 +1174,51 @@ function BookingsPage() {
       let response;
       switch (action) {
         case 'submit':
-          console.log('📤 Отправка бронирования...');
-          // Для продавца используем updateBookingStatus, для других ролей - submitBooking
-          if (user && user.role === 'seller') {
-            response = await sellerAPI.updateBookingStatus(bookingId, { status: 'pending' });
+          console.log('📤 Клиент подписывает договор и отправляет продавцу...');
+          // Новый метод с подписанием договора
+          if (data.contractData) {
+            response = await bookingsAPI.signContractAndSubmit(bookingId, data.contractData);
           } else {
+            // Старый метод для обратной совместимости
             response = await bookingsAPI.submitBooking(bookingId);
           }
           break;
         case 'confirm':
-          console.log('✅ Подтверждение бронирования...');
-          // Для продавца используем updateBookingStatus, для других ролей - confirmBooking
-          if (user && user.role === 'seller') {
-            response = await sellerAPI.updateBookingStatus(bookingId, { status: 'confirmed' });
+          console.log('✅ Продавец подписывает договор и подтверждает...');
+          // Новый метод с подписанием договора
+          if (data.contractData) {
+            response = await bookingsAPI.signContractAndConfirm(bookingId, data.contractData);
           } else {
+            // Старый метод для обратной совместимости
             response = await bookingsAPI.confirmBooking(bookingId);
           }
           break;
+        case 'transfer':
+          console.log('📦 Передача товара в аренду...');
+          response = await bookingsAPI.transferItem(bookingId);
+          break;
         case 'complete':
-          console.log('🏁 Завершение бронирования...');
-          // Для продавца используем updateBookingStatus, для других ролей - completeBooking
-          if (user && user.role === 'seller') {
-            response = await sellerAPI.updateBookingStatus(bookingId, { status: 'completed' });
-          } else {
-            response = await bookingsAPI.completeBooking(bookingId);
-          }
+          console.log('🏁 Завершение аренды (возврат товара)...');
+          response = await bookingsAPI.completeBooking(bookingId);
           break;
         case 'reject':
           console.log('❌ Отклонение бронирования...');
           const reason = prompt('Укажите причину отклонения:');
           if (!reason) return;
-          // Для продавца используем updateBookingStatus, для других ролей - rejectBooking
-          if (user && user.role === 'seller') {
-            response = await sellerAPI.updateBookingStatus(bookingId, { status: 'rejected', cancel_reason: reason });
-          } else {
-            response = await bookingsAPI.rejectBooking(bookingId, reason);
-          }
+          response = await bookingsAPI.rejectBooking(bookingId, reason);
           break;
         case 'cancel':
           console.log('🚫 Отмена бронирования...');
           const cancelReason = prompt('Укажите причину отмены:');
           if (!cancelReason) return;
-          // Для продавца используем updateBookingStatus, для других ролей - cancelBooking
-          if (user && user.role === 'seller') {
-            response = await sellerAPI.updateBookingStatus(bookingId, { status: 'cancelled', cancel_reason: cancelReason });
+          
+          // Используем правильный API в зависимости от роли пользователя
+          if (user.role === 'client') {
+            response = await clientAPI.cancelBooking(bookingId, cancelReason);
+          } else if (user.role === 'seller') {
+            response = await sellerAPI.cancelBooking(bookingId, cancelReason);
           } else {
+            // Для других ролей (например, админ) используем общий API
             response = await bookingsAPI.cancelBooking(bookingId, cancelReason);
           }
           break;
@@ -1330,8 +1333,12 @@ function BookingsPage() {
         canPerform = isSeller && booking.status === 'pending';
         console.log(`🎯 Confirm action check: isSeller=${isSeller}, status=${booking.status}, canPerform=${canPerform}`);
         break;
+        case 'transfer':
+          canPerform = isSeller && booking.status === 'confirmed';
+          console.log(`🎯 Transfer action check: isSeller=${isSeller}, status=${booking.status}, canPerform=${canPerform}`);
+          break;
         case 'complete':
-          canPerform = isSeller && booking.status === 'active';
+          canPerform = isSeller && booking.status === 'in_progress';
           console.log(`🎯 Complete action check: isSeller=${isSeller}, status=${booking.status}, canPerform=${canPerform}`);
           break;
       case 'reject':
@@ -1512,7 +1519,28 @@ function BookingsPage() {
       console.log(`❌ Cannot add cancel button for booking ${booking.id}`);
     }
 
-    // Кнопка "Подтвердить возврат декора" (для продавца при active)
+    // Кнопка "Передать в аренду" (для продавца при confirmed)
+    if (canPerformAction(booking, 'transfer')) {
+      console.log(`✅ Adding transfer button for booking ${booking.id}`);
+      buttons.push(
+        <ActionButton
+          key="transfer"
+          className="primary"
+          onClick={async (e) => {
+            e.stopPropagation();
+            await handleAction('transfer', booking.id);
+          }}
+          disabled={actionLoading[booking.id]}
+        >
+          <FaCheck />
+          Передать в аренду
+        </ActionButton>
+      );
+    } else {
+      console.log(`❌ Cannot add transfer button for booking ${booking.id}`);
+    }
+
+    // Кнопка "Подтвердить возврат декора" (для продавца при in_progress)
     if (canPerformAction(booking, 'complete')) {
       console.log(`✅ Adding complete button for booking ${booking.id}`);
       buttons.push(
@@ -1573,11 +1601,15 @@ function BookingsPage() {
 
   const getColumnBookings = (status) => {
     switch (status) {
+      case 'draft':
+        return bookings.filter(booking => booking.status === 'draft');
+      case 'pending':
+        return bookings.filter(booking => booking.status === 'pending');
       case 'confirmed':
-        // Подтверждённые и готовые к передаче
+        // Подтверждённые, готовые к передаче и переданные в аренду
         return bookings.filter(booking => ['confirmed', 'ready'].includes(booking.status));
-      case 'active':
-        return bookings.filter(booking => booking.status === 'active');
+      case 'in_progress':
+        return bookings.filter(booking => booking.status === 'in_progress');
       case 'completed':
         // Только успешно завершённые
         return bookings.filter(booking => booking.status === 'completed');
@@ -1604,9 +1636,9 @@ function BookingsPage() {
   const getColumnTitle = (status) => {
     switch (status) {
       case 'draft': return 'Черновики';
-      case 'pending': return 'Ожидают';
-      case 'confirmed': return 'Подтверждённые / Готовы к передаче';
-      case 'active': return 'В аренде';
+      case 'pending': return 'Ожидают подтверждения';
+      case 'confirmed': return 'Подтверждённые';
+      case 'in_progress': return 'В аренде';
       case 'completed': return 'Завершённые';
       case 'cancelled': return 'Отменённые / Отклонённые';
       default: return status;
@@ -1688,7 +1720,13 @@ function BookingsPage() {
   };
 
   const openContractModal = (booking, mode) => {
-    console.log('📋 Opening contract modal:', { bookingId: booking.id, mode });
+    console.log('📋 Opening contract modal:', { 
+      bookingId: booking.id, 
+      mode,
+      contractType: booking.contract_type,
+      deliveryType: booking.delivery_type,
+      bookingData: booking
+    });
     setContractModal({
       isOpen: true,
       booking,
@@ -1704,35 +1742,25 @@ function BookingsPage() {
 
   const handleContractAgreement = async (contractData) => {
     try {
-      console.log('📋 Сохранение договора...');
-      const response = await bookingsAPI.saveContract(contractModal.booking.id, contractData);
+      console.log('📋 Подписание договора и выполнение действия...');
       
-      if (response.data.success) {
-        console.log('✅ Договор сохранен успешно');
-        
-        // Выполняем соответствующее действие после согласия с договором
-        if (contractModal.mode === 'client') {
-          // Клиент согласился с договором - отправляем продавцу
-          await handleAction('submit', contractModal.booking.id);
-        } else if (contractModal.mode === 'seller') {
-          // Продавец согласился с договором - подтверждаем бронирование
-          await handleAction('confirm', contractModal.booking.id);
-        }
-        
-        closeContractModal();
-        
-        // Показываем уведомление об успехе
-        alert('Договор успешно подписан!');
-        
-        // Перезагружаем список бронирований
-        await loadBookings();
-      } else {
-        console.error('❌ Ошибка сохранения договора:', response.data.error);
-        alert('Ошибка сохранения договора: ' + response.data.error);
+      // Выполняем действие с данными договора
+      if (contractModal.mode === 'client') {
+        // Клиент подписывает договор и отправляет продавцу
+        await handleAction('submit', contractModal.booking.id, { contractData });
+      } else if (contractModal.mode === 'seller') {
+        // Продавец подписывает договор и подтверждает бронирование
+        await handleAction('confirm', contractModal.booking.id, { contractData });
       }
+      
+      closeContractModal();
+      
+      // Показываем уведомление об успехе
+      alert('Договор успешно подписан!');
+      
     } catch (error) {
-      console.error('❌ Ошибка при сохранении договора:', error);
-      alert('Произошла ошибка при сохранении договора');
+      console.error('❌ Ошибка при подписании договора:', error);
+      alert('Произошла ошибка при подписании договора');
     }
   };
 
@@ -2219,30 +2247,50 @@ function BookingsPage() {
                <DetailsRow>
                  <DetailsLabel>Статус клиента:</DetailsLabel>
                  <DetailsValue>
-                   {detailsModal.booking.client_agreement_accepted ? (
-                     <span style={{ color: '#10b981', fontWeight: 'bold' }}>
-                       ✅ Подписан {detailsModal.booking.client_agreement_accepted_at && 
-                         `(${new Date(detailsModal.booking.client_agreement_accepted_at).toLocaleString('ru-RU')})`
-                       }
-                     </span>
-                   ) : (
-                     <span style={{ color: '#f59e0b', fontWeight: 'bold' }}>⏳ Ожидает подписи</span>
-                   )}
+                   {(() => {
+                     // Проверяем все источники данных о подписи клиента
+                     const clientSigned = detailsModal.booking.client_agreement_accepted === true || 
+                                          detailsModal.booking.client_contract_data?.['Согласие_клиента'] === 'СОГЛАСЕН' ||
+                                          detailsModal.booking.seller_contract_data?.['Согласие_клиента'] === 'СОГЛАСЕН';
+                     
+                     if (clientSigned) {
+                       const signDate = detailsModal.booking.client_agreement_accepted_at ||
+                                       detailsModal.booking.client_contract_data?.['Дата_согласия_клиента'] ||
+                                       detailsModal.booking.seller_contract_data?.['Дата_согласия_клиента'];
+                       return (
+                         <span style={{ color: '#10b981', fontWeight: 'bold' }}>
+                            ✅ Подписан {signDate && `(${signDate.includes?.('.') ? signDate : new Date(signDate).toLocaleString('ru-RU')})`}
+                          </span>
+                       );
+                     } else {
+                       return <span style={{ color: '#f59e0b', fontWeight: 'bold' }}>⏳ Ожидает подписи</span>;
+                     }
+                   })()}
                  </DetailsValue>
                </DetailsRow>
 
                <DetailsRow>
                  <DetailsLabel>Статус продавца:</DetailsLabel>
                  <DetailsValue>
-                   {detailsModal.booking.seller_agreement_accepted ? (
-                     <span style={{ color: '#10b981', fontWeight: 'bold' }}>
-                       ✅ Подписан {detailsModal.booking.seller_agreement_accepted_at && 
-                         `(${new Date(detailsModal.booking.seller_agreement_accepted_at).toLocaleString('ru-RU')})`
-                       }
-                     </span>
-                   ) : (
-                     <span style={{ color: '#f59e0b', fontWeight: 'bold' }}>⏳ Ожидает подписи</span>
-                   )}
+                   {(() => {
+                     // Проверяем все источники данных о подписи продавца
+                     const sellerSigned = detailsModal.booking.seller_agreement_accepted === true || 
+                                          detailsModal.booking.seller_contract_data?.['Согласие_продавца'] === 'СОГЛАСЕН' ||
+                                          detailsModal.booking.client_contract_data?.['Согласие_продавца'] === 'СОГЛАСЕН';
+                     
+                     if (sellerSigned) {
+                       const signDate = detailsModal.booking.seller_agreement_accepted_at ||
+                                       detailsModal.booking.seller_contract_data?.['Дата_согласия_продавца'] ||
+                                       detailsModal.booking.client_contract_data?.['Дата_согласия_продавца'];
+                       return (
+                         <span style={{ color: '#10b981', fontWeight: 'bold' }}>
+                            ✅ Подписан {signDate && `(${signDate.includes?.('.') ? signDate : new Date(signDate).toLocaleString('ru-RU')})`}
+                          </span>
+                       );
+                     } else {
+                       return <span style={{ color: '#f59e0b', fontWeight: 'bold' }}>⏳ Ожидает подписи</span>;
+                     }
+                   })()}
                  </DetailsValue>
                </DetailsRow>
              </ContractSection>
@@ -2256,14 +2304,25 @@ function BookingsPage() {
                  Просмотреть договор
                </ActionBtn>
                
-               {(detailsModal.booking.client_agreement_accepted && detailsModal.booking.seller_agreement_accepted) && (
-                 <ActionBtn 
-                   className="btn-download"
-                   onClick={() => handleDownloadContract(detailsModal.booking.id)}
-                 >
-                   Скачать PDF
-                 </ActionBtn>
-               )}
+               {(() => {
+                 // Проверяем все источники данных о подписи (как в статусах выше)
+                 const clientSigned = detailsModal.booking.client_agreement_accepted === true || 
+                                    detailsModal.booking.client_contract_data?.['Согласие_клиента'] === 'СОГЛАСЕН' ||
+                                    detailsModal.booking.seller_contract_data?.['Согласие_клиента'] === 'СОГЛАСЕН';
+                 
+                 const sellerSigned = detailsModal.booking.seller_agreement_accepted === true || 
+                                    detailsModal.booking.seller_contract_data?.['Согласие_продавца'] === 'СОГЛАСЕН' ||
+                                    detailsModal.booking.client_contract_data?.['Согласие_продавца'] === 'СОГЛАСЕН';
+                 
+                 return clientSigned && sellerSigned && (
+                   <ActionBtn 
+                     className="btn-download"
+                     onClick={() => handleDownloadContract(detailsModal.booking.id)}
+                   >
+                     Скачать PDF
+                   </ActionBtn>
+                 );
+               })()}
              </Actions>
 
              {/* Дополнительная информация */}

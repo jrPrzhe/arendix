@@ -1,74 +1,73 @@
 const jwt = require('jsonwebtoken');
-const { query } = require('../config/database');
 
 // Middleware для проверки JWT токена
-const authenticateToken = async (req, res, next) => {
+const authenticateToken = (req, res, next) => {
+  const authHeader = req.headers['authorization'];
+  const token = authHeader && authHeader.split(' ')[1]; // Bearer TOKEN
+
+  console.log('🔐 Проверка токена аутентификации:', {
+    hasAuthHeader: !!authHeader,
+    hasToken: !!token,
+    url: req.url,
+    method: req.method
+  });
+
+  if (!token) {
+    console.log('❌ Токен отсутствует');
+    return res.status(401).json({ error: 'Access token required' });
+  }
+
   try {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1]; // Bearer TOKEN
-
-    if (!token) {
-      return res.status(401).json({ 
-        error: 'Токен доступа не предоставлен' 
-      });
-    }
-
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    
-    // Получение пользователя из базы данных
-    const result = await query(
-      'SELECT id, email, role, first_name, last_name, email_verified FROM users WHERE id = $1',
-      [decoded.userId]
-    );
-
-    if (result.rows.length === 0) {
-      return res.status(401).json({ 
-        error: 'Пользователь не найден' 
-      });
-    }
-
-    req.user = result.rows[0];
-    console.log('🔐 Пользователь аутентифицирован:', {
-      id: req.user.id,
-      email: req.user.email,
-      role: req.user.role,
-      email_verified: req.user.email_verified
+    console.log('✅ Токен успешно декодирован:', {
+      userId: decoded.userId,
+      email: decoded.email,
+      role: decoded.role
     });
+    
+    // Маппинг полей для совместимости
+    req.user = {
+      id: decoded.userId, // Основное поле для совместимости
+      userId: decoded.userId, // Оригинальное поле из токена
+      email: decoded.email,
+      role: decoded.role
+    };
+    
     next();
   } catch (error) {
-    if (error.name === 'JsonWebTokenError') {
-      return res.status(401).json({ 
-        error: 'Недействительный токен' 
-      });
-    }
-    if (error.name === 'TokenExpiredError') {
-      return res.status(401).json({ 
-        error: 'Токен истек' 
-      });
-    }
-    
-    console.error('Ошибка аутентификации:', error);
-    res.status(500).json({ 
-      error: 'Ошибка аутентификации' 
-    });
+    console.error('❌ JWT verification error:', error);
+    return res.status(403).json({ error: 'Invalid or expired token' });
   }
 };
 
 // Middleware для проверки роли
 const requireRole = (roles) => {
   return (req, res, next) => {
+    console.log('👤 Проверка роли пользователя:', {
+      userId: req.user?.userId,
+      userRole: req.user?.role,
+      requiredRoles: roles,
+      url: req.url
+    });
+
     if (!req.user) {
+      console.log('❌ Пользователь не аутентифицирован');
       return res.status(401).json({ 
         error: 'Требуется аутентификация' 
       });
     }
 
     if (!roles.includes(req.user.role)) {
+      console.log('❌ Недостаточно прав:', {
+        userRole: req.user.role,
+        requiredRoles: roles
+      });
       return res.status(403).json({ 
         error: 'Недостаточно прав для выполнения операции' 
       });
     }
 
+    console.log('✅ Роль пользователя подтверждена');
     next();
   };
 };
@@ -139,9 +138,9 @@ const requireOwnership = (resourceType) => {
   };
 };
 
-module.exports = {
-  authenticateToken,
-  requireRole,
-  requireEmailVerification,
-  requireOwnership
+module.exports = { 
+  authenticateToken, 
+  requireRole, 
+  requireEmailVerification, 
+  requireOwnership 
 }; 

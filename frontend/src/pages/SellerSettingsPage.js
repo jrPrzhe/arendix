@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import styled from 'styled-components';
 import { FaSave, FaUpload, FaEye, FaEyeSlash, FaClock, FaImage, FaGripVertical, FaMapMarkerAlt, FaPlus, FaCog, FaList, FaCalendarAlt, FaStore, FaMapPin, FaHome } from 'react-icons/fa';
-import { sellersAPI } from '../utils/api';
+import { sellersAPI, citiesAPI } from '../utils/api';
 import { useAuth } from '../utils/authContext';
 import { useNavigate } from 'react-router-dom';
+import { getBannerUrl } from '../utils/imageUtils';
+import ProfileCompletionWidget from '../components/ProfileCompletionWidget';
 
 const SettingsContainer = styled.div`
   max-width: 1200px;
@@ -672,6 +674,18 @@ function SellerSettingsPage() {
   const [location, setLocation] = useState(null);
   const [addresses, setAddresses] = useState([]);
   
+  // Данные для городов
+  const [cities, setCities] = useState([]);
+  const [selectedCity, setSelectedCity] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filteredCities, setFilteredCities] = useState([]);
+  
+  // Для работы с картой
+  const mapRef = useRef(null);
+  const yandexMapRef = useRef(null);
+  const [mapLoaded, setMapLoaded] = useState(false);
+  const [selectedCoords, setSelectedCoords] = useState(null);
+  
   // Состояния для drag & drop
   const [draggedItem, setDraggedItem] = useState(null);
   const [dragOverItem, setDragOverItem] = useState(null);
@@ -694,6 +708,15 @@ function SellerSettingsPage() {
     totalOrders: 0,
     totalRevenue: 0
   });
+
+  // Данные заполнения профиля
+  const [profileCompletion, setProfileCompletion] = useState({
+    totalProgress: 0,
+    sections: [],
+    isComplete: false,
+    nextSteps: []
+  });
+  const [profileData, setProfileData] = useState({});
 
   useEffect(() => {
     // Проверяем аутентификацию и роль
@@ -721,13 +744,16 @@ function SellerSettingsPage() {
       setLoading(true);
       
       // Загружаем все настройки параллельно
-      const [categoriesRes, scheduleRes, bannerRes, locationRes, addressesRes, statsRes] = await Promise.all([
+      const [categoriesRes, scheduleRes, bannerRes, locationRes, addressesRes, statsRes, citiesRes, storeCityRes, profileCompletionRes] = await Promise.all([
         sellersAPI.getCategorySettings(),
         sellersAPI.getSchedule(),
         sellersAPI.getBanner(),
         sellersAPI.getLocation(),
         sellersAPI.getAddresses(),
-        sellersAPI.getStats()
+        sellersAPI.getStats(),
+        citiesAPI.getCities(),
+        sellersAPI.getStoreCity(),
+        sellersAPI.getProfileCompletion()
       ]);
       
       setCategories(categoriesRes.data?.categories || []);
@@ -736,6 +762,22 @@ function SellerSettingsPage() {
       setLocation(locationRes.data?.location || null);
       setAddresses(addressesRes.data?.addresses || []);
       setStats(statsRes.data?.stats || {});
+      setCities(citiesRes.data?.cities || []);
+      setSelectedCity(storeCityRes.data?.city || null);
+      setFilteredCities(citiesRes.data?.cities || []);
+
+      // Устанавливаем данные заполнения профиля
+      if (profileCompletionRes.data?.success) {
+        setProfileCompletion(profileCompletionRes.data.completion);
+        setProfileData({
+          ...profileCompletionRes.data.profileData,
+          categories: categoriesRes.data?.categories || [],
+          schedule: scheduleRes.data?.schedule || [],
+          banner: bannerRes.data?.banner || {},
+          addresses: addressesRes.data?.addresses || [],
+          selectedCity: storeCityRes.data?.city || null
+        });
+      }
       
     } catch (error) {
       console.error('Ошибка загрузки настроек:', error);
@@ -803,13 +845,352 @@ function SellerSettingsPage() {
   };
 
   const handleMapSelection = (lat, lng, address) => {
+    // Получаем адрес по координатам если он не передан
+    if (!address && window.ymaps) {
+      const geocoder = window.ymaps.geocode([lat, lng]);
+      geocoder.then((result) => {
+        const firstGeoObject = result.geoObjects.get(0);
+        if (firstGeoObject) {
+          const foundAddress = firstGeoObject.getAddressLine();
+          updateAddressData(lat, lng, foundAddress);
+        } else {
+          updateAddressData(lat, lng, address);
+        }
+      }).catch(() => {
+        updateAddressData(lat, lng, address);
+      });
+    } else {
+      updateAddressData(lat, lng, address);
+    }
+  };
+
+  const updateAddressData = (lat, lng, address) => {
     setNewAddress(prev => ({
       ...prev,
       lat: lat.toString(),
       lng: lng.toString(),
       address: address || prev.address
     }));
+    
+    // Обновляем поля в модальном окне
+    if (document.getElementById('map-lat')) {
+      document.getElementById('map-lat').value = lat.toFixed(8);
+    }
+    if (document.getElementById('map-lng')) {
+      document.getElementById('map-lng').value = lng.toFixed(8);
+    }
+    
+    setSelectedCoords({ lat, lng });
+    setMessage({ type: 'success', text: address ? 'Адрес и координаты выбраны на карте' : 'Координаты выбраны на карте' });
     setShowMap(false);
+  };
+
+  // Эффект для загрузки карты при открытии модального окна
+  useEffect(() => {
+    if (showMap && !mapLoaded) {
+      // Небольшая задержка для рендера DOM элемента
+      setTimeout(() => {
+        loadYandexMapScript();
+      }, 100);
+    }
+  }, [showMap]);
+
+  // Очистка карты при закрытии модального окна
+  useEffect(() => {
+    if (!showMap && yandexMapRef.current) {
+      yandexMapRef.current = null;
+      setMapLoaded(false);
+      setSelectedCoords(null);
+    }
+  }, [showMap]);
+
+  // Функции для работы с городом магазина
+  const handleCitySearch = (query) => {
+    setSearchQuery(query);
+    if (query.trim() === '') {
+      setFilteredCities(cities);
+    } else {
+      const filtered = cities.filter(city => 
+        city.name.toLowerCase().includes(query.toLowerCase()) ||
+        city.region.toLowerCase().includes(query.toLowerCase())
+      );
+      setFilteredCities(filtered);
+    }
+  };
+
+  const selectCity = async (city) => {
+    try {
+      setSaving(true);
+      await sellersAPI.updateStoreCity(city.id);
+      setSelectedCity(city);
+      setSearchQuery('');
+      setFilteredCities(cities);
+      setMessage({ type: 'success', text: 'Город магазина установлен' });
+    } catch (error) {
+      console.error('Ошибка установки города:', error);
+      setMessage({ type: 'error', text: 'Ошибка установки города' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const clearCity = async () => {
+    try {
+      setSaving(true);
+      // Здесь можно добавить API метод для очистки города если нужно
+      setSelectedCity(null);
+      setMessage({ type: 'success', text: 'Город магазина удален' });
+    } catch (error) {
+      console.error('Ошибка удаления города:', error);
+      setMessage({ type: 'error', text: 'Ошибка удаления города' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Функция для обновления данных заполнения профиля
+  const refreshProfileCompletion = async () => {
+    try {
+      const response = await sellersAPI.getProfileCompletion();
+      if (response.data?.success) {
+        setProfileCompletion(response.data.completion);
+        setProfileData({
+          ...response.data.profileData,
+          categories,
+          schedule,
+          banner,
+          addresses,
+          selectedCity
+        });
+      }
+    } catch (error) {
+      console.error('Ошибка обновления данных заполнения профиля:', error);
+    }
+  };
+
+  // Обработчик смены вкладки с виджета
+  const handleTabChangeFromWidget = (tabId) => {
+    setActiveTab(tabId);
+  };
+
+  // Функция для перемещения адреса в начало списка (делаем основным)
+  const moveAddressToTop = async (addressId) => {
+    try {
+      setSaving(true);
+      
+      console.log('🔄 Изменение порядка адресов...');
+      console.log('📍 ID адреса для перемещения:', addressId);
+      
+      // Создаем новый порядок адресов, где выбранный адрес идет первым
+      const currentAddresses = [...addresses];
+      const targetAddress = currentAddresses.find(addr => addr.id === addressId);
+      const otherAddresses = currentAddresses.filter(addr => addr.id !== addressId);
+      
+      if (!targetAddress) {
+        throw new Error('Адрес для перемещения не найден');
+      }
+      
+      const newOrder = [targetAddress, ...otherAddresses];
+      const addressIds = newOrder.map(addr => addr.id);
+      
+      console.log('📊 Новый порядок адресов:', addressIds);
+      console.log('🎯 Данные для API:', { addressIds });
+      
+      const response = await sellersAPI.reorderAddresses(addressIds);
+      console.log('✅ Ответ API:', response.data);
+      
+      setAddresses(newOrder);
+      setMessage({ type: 'success', text: 'Основной адрес изменен' });
+    } catch (error) {
+      console.error('❌ Ошибка изменения порядка адресов:', error);
+      console.error('❌ Детали ошибки:', {
+        message: error.message,
+        response: error.response?.data,
+        status: error.response?.status
+      });
+      
+      const errorMessage = error.response?.data?.error || 'Ошибка изменения порядка адресов';
+      setMessage({ type: 'error', text: errorMessage });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Функция для поиска адреса через геокодинг
+  const searchAddressOnMap = async (query) => {
+    try {
+      // Используем бесплатный геокодинг API (например, Nominatim)
+      const response = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1&addressdetails=1&accept-language=ru`
+      );
+      const data = await response.json();
+      
+      if (data && data.length > 0) {
+        const result = data[0];
+        const lat = parseFloat(result.lat);
+        const lng = parseFloat(result.lon);
+        const address = result.display_name;
+        
+        // Обновляем поля координат
+        document.getElementById('map-lat').value = lat.toFixed(8);
+        document.getElementById('map-lng').value = lng.toFixed(8);
+        
+        // Обновляем карту если она загружена
+        if (mapLoaded && yandexMapRef.current) {
+          moveMapToCoordinates(lat, lng, address);
+        }
+        
+        // Обновляем адрес в форме если он пустой
+        if (!newAddress.address) {
+          setNewAddress(prev => ({ 
+            ...prev, 
+            address: address,
+            lat: lat.toString(),
+            lng: lng.toString()
+          }));
+        } else {
+          setNewAddress(prev => ({ 
+            ...prev, 
+            lat: lat.toString(),
+            lng: lng.toString()
+          }));
+        }
+        
+        setMessage({ type: 'success', text: 'Адрес найден на карте' });
+      } else {
+        setMessage({ type: 'error', text: 'Адрес не найден. Попробуйте изменить запрос.' });
+      }
+    } catch (error) {
+      console.error('Ошибка поиска адреса:', error);
+      setMessage({ type: 'error', text: 'Ошибка при поиске адреса' });
+    }
+  };
+
+  // Инициализация Яндекс.Карты
+  const initYandexMap = () => {
+    if (window.ymaps && mapRef.current && !yandexMapRef.current) {
+      window.ymaps.ready(() => {
+        try {
+          // Создаем карту
+          const map = new window.ymaps.Map(mapRef.current, {
+            center: [55.7558, 37.6176], // Москва по умолчанию
+            zoom: 10,
+            controls: ['zoomControl', 'searchControl', 'typeSelector', 'fullscreenControl']
+          });
+
+          yandexMapRef.current = map;
+          setMapLoaded(true);
+
+          // Обработчик клика по карте
+          map.events.add('click', (event) => {
+            const coords = event.get('coords');
+            const lat = coords[0];
+            const lng = coords[1];
+            
+            // Удаляем предыдущую метку
+            map.geoObjects.removeAll();
+            
+            // Добавляем новую метку
+            const placemark = new window.ymaps.Placemark(coords, {
+              balloonContent: 'Выбранная точка'
+            }, {
+              preset: 'islands#redDotIcon',
+              draggable: true
+            });
+            
+            map.geoObjects.add(placemark);
+            
+            // Обновляем координаты в форме
+            document.getElementById('map-lat').value = lat.toFixed(8);
+            document.getElementById('map-lng').value = lng.toFixed(8);
+            
+            setSelectedCoords({ lat, lng });
+            
+            // Получаем адрес по координатам
+            getAddressByCoordinates(lat, lng);
+          });
+
+          console.log('✅ Яндекс.Карта инициализирована');
+        } catch (error) {
+          console.error('❌ Ошибка инициализации Яндекс.Карты:', error);
+          setMessage({ type: 'error', text: 'Ошибка загрузки карты' });
+        }
+      });
+    }
+  };
+
+  // Перемещение карты к координатам
+  const moveMapToCoordinates = (lat, lng, address = '') => {
+    if (yandexMapRef.current) {
+      const coords = [lat, lng];
+      
+      // Перемещаем карту
+      yandexMapRef.current.setCenter(coords, 15);
+      
+      // Удаляем предыдущие метки
+      yandexMapRef.current.geoObjects.removeAll();
+      
+      // Добавляем метку
+      const placemark = new window.ymaps.Placemark(coords, {
+        balloonContent: address || 'Найденная точка'
+      }, {
+        preset: 'islands#blueDotIcon',
+        draggable: true
+      });
+      
+      yandexMapRef.current.geoObjects.add(placemark);
+      setSelectedCoords({ lat, lng });
+    }
+  };
+
+  // Получение адреса по координатам (обратное геокодирование)
+  const getAddressByCoordinates = async (lat, lng) => {
+    try {
+      if (window.ymaps) {
+        const geocoder = window.ymaps.geocode([lat, lng]);
+        geocoder.then((result) => {
+          const firstGeoObject = result.geoObjects.get(0);
+          if (firstGeoObject) {
+            const address = firstGeoObject.getAddressLine();
+            console.log('🗺️ Адрес по координатам:', address);
+            
+            // Всегда обновляем адрес при клике по карте
+            setNewAddress(prev => ({ 
+              ...prev, 
+              address: address,
+              lat: lat.toString(),
+              lng: lng.toString()
+            }));
+            
+            // Показываем сообщение об успешном определении адреса
+            setMessage({ type: 'success', text: 'Адрес определен по координатам' });
+          }
+        });
+      }
+    } catch (error) {
+      console.error('Ошибка получения адреса по координатам:', error);
+    }
+  };
+
+  // Загрузка API Яндекс.Карт
+  const loadYandexMapScript = () => {
+    if (window.ymaps) {
+      initYandexMap();
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://api-maps.yandex.ru/2.1/?apikey=&lang=ru_RU';
+    script.async = true;
+    script.onload = () => {
+      console.log('✅ API Яндекс.Карт загружен');
+      initYandexMap();
+    };
+    script.onerror = () => {
+      console.error('❌ Ошибка загрузки API Яндекс.Карт');
+      setMessage({ type: 'error', text: 'Ошибка загрузки карты' });
+    };
+    document.head.appendChild(script);
   };
 
   const uploadBanner = async (event) => {
@@ -1045,6 +1426,13 @@ function SellerSettingsPage() {
         </Message>
       )}
 
+      {/* Виджет заполнения профиля */}
+      <ProfileCompletionWidget
+        onTabChange={handleTabChangeFromWidget}
+        profileData={profileData}
+        activeTab={activeTab}
+      />
+
       {/* Вкладки */}
       <TabContainer>
         <TabNavigation>
@@ -1061,10 +1449,10 @@ function SellerSettingsPage() {
             <FaImage /> Баннер
           </TabButton>
           <TabButton active={activeTab === 'location'} onClick={() => setActiveTab('location')}>
-            <FaMapPin /> Геолокация
+            <FaMapPin /> Адреса складов
           </TabButton>
           <TabButton active={activeTab === 'addresses'} onClick={() => setActiveTab('addresses')}>
-            <FaMapMarkerAlt /> Адреса
+            <FaMapMarkerAlt /> Город магазина
           </TabButton>
         </TabNavigation>
         <TabContent active={activeTab === 'general'}>
@@ -1202,7 +1590,7 @@ function SellerSettingsPage() {
             <BannerSection>
               <BannerPreview className={banner?.banner_image_url ? 'has-image' : ''}>
                 {banner?.banner_image_url ? (
-                  <BannerImage src={banner.banner_image_url} alt="Баннер магазина" />
+                  <BannerImage src={getBannerUrl(banner.banner_image_url)} alt="Баннер магазина" />
                 ) : (
                   <div>
                     <FaImage size={48} color="#9ca3af" />
@@ -1276,86 +1664,281 @@ function SellerSettingsPage() {
           <SettingsSection>
             <SectionTitle>
               <FaMapPin />
-              Геолокация магазина
+              Адреса складов и магазинов
             </SectionTitle>
             
-            <LocationSection>
-              {location ? (
-                <LocationDisplay>
-                  <LocationInfo>
-                    <LocationAddress>{location.address}</LocationAddress>
-                    <LocationCoords>
-                      Координаты: {location.lat}, {location.lng}
-                    </LocationCoords>
-                  </LocationInfo>
-                  <LocationButton onClick={() => setShowMap(true)}>
-                    <FaMapMarkerAlt />
-                    Изменить
-                  </LocationButton>
-                </LocationDisplay>
-              ) : (
-                <LocationDisplay>
-                  <LocationInfo>
-                    <LocationAddress>Геолокация не настроена</LocationAddress>
-                    <LocationCoords>Нажмите "Выбрать на карте" для настройки</LocationCoords>
-                  </LocationInfo>
-                  <LocationButton onClick={() => setShowMap(true)}>
-                    <FaMapMarkerAlt />
-                    Выбрать на карте
-                  </LocationButton>
-                </LocationDisplay>
-              )}
-              
-              {location && (
-                <SaveButton onClick={saveLocation} disabled={saving}>
-                  <FaSave />
-                  {saving ? 'Сохранение...' : 'Сохранить геолокацию'}
-                </SaveButton>
-              )}
-            </LocationSection>
+            <p style={{ color: '#6b7280', marginBottom: '1.5rem', fontSize: '0.875rem' }}>
+              💡 Добавьте адреса ваших складов и магазинов для самовывоза товаров. Эти адреса будут доступны при создании товаров и автоматически подставляться в поле "Адрес самовывоза".
+            </p>
+            
+            {/* Список адресов */}
+            {addresses.length > 0 ? (
+              <div style={{ marginBottom: '1.5rem' }}>
+                {addresses.map((address, index) => (
+                  <div
+                    key={address.id}
+                    style={{
+                      background: index === 0 ? '#f0f9ff' : 'white',
+                      border: index === 0 ? '2px solid #0ea5e9' : '1px solid #e5e7eb',
+                      borderRadius: '8px',
+                      padding: '1rem',
+                      marginBottom: '0.75rem',
+                      position: 'relative'
+                    }}
+                  >
+                    {index === 0 && (
+                      <div style={{
+                        position: 'absolute',
+                        top: '-8px',
+                        left: '12px',
+                        background: '#0ea5e9',
+                        color: 'white',
+                        padding: '2px 8px',
+                        borderRadius: '4px',
+                        fontSize: '0.75rem',
+                        fontWeight: '600'
+                      }}>
+                        ОСНОВНОЙ АДРЕС
+                      </div>
+                    )}
+                    
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontWeight: '600', color: '#374151', fontSize: '1rem', marginBottom: '0.25rem' }}>
+                          {address.name}
+                        </div>
+                        <div style={{ color: '#6b7280', fontSize: '0.875rem', marginBottom: '0.5rem' }}>
+                          {address.address}
+                        </div>
+                        {address.lat && address.lng && (
+                          <div style={{ fontSize: '0.75rem', color: '#9ca3af' }}>
+                            📍 Координаты: {address.lat}, {address.lng}
+                          </div>
+                        )}
+                      </div>
+                      
+                      <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                        {index !== 0 && (
+                          <button
+                            onClick={() => moveAddressToTop(address.id)}
+                            disabled={saving}
+                            style={{
+                              background: 'transparent',
+                              border: '1px solid #10b981',
+                              color: '#10b981',
+                              padding: '0.25rem 0.5rem',
+                              borderRadius: '4px',
+                              cursor: 'pointer',
+                              fontSize: '0.75rem'
+                            }}
+                            title="Сделать основным"
+                          >
+                            ↑ Основной
+                          </button>
+                        )}
+                        <button
+                          onClick={() => editAddress(address)}
+                          style={{
+                            background: 'transparent',
+                            border: '1px solid #6b7280',
+                            color: '#6b7280',
+                            padding: '0.25rem 0.5rem',
+                            borderRadius: '4px',
+                            cursor: 'pointer',
+                            fontSize: '0.75rem'
+                          }}
+                          title="Редактировать"
+                        >
+                          ✏️
+                        </button>
+                        <button
+                          onClick={() => deleteAddress(address.id)}
+                          style={{
+                            background: 'transparent',
+                            border: '1px solid #ef4444',
+                            color: '#ef4444',
+                            padding: '0.25rem 0.5rem',
+                            borderRadius: '4px',
+                            cursor: 'pointer',
+                            fontSize: '0.75rem'
+                          }}
+                          title="Удалить"
+                        >
+                          🗑️
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={{ 
+                background: '#fef3c7', 
+                border: '1px solid #f59e0b', 
+                borderRadius: '8px', 
+                padding: '1.5rem', 
+                marginBottom: '1.5rem',
+                textAlign: 'center'
+              }}>
+                <div style={{ color: '#92400e', fontWeight: '500', marginBottom: '0.5rem' }}>
+                  Адреса складов не добавлены
+                </div>
+                <div style={{ color: '#a16207', fontSize: '0.875rem' }}>
+                  Добавьте адреса ваших складов и магазинов для упрощения создания товаров
+                </div>
+              </div>
+            )}
+            
+            {/* Кнопка добавления адреса */}
+            <button
+              onClick={addNewAddress}
+              disabled={saving}
+              style={{
+                background: '#10b981',
+                color: 'white',
+                border: 'none',
+                padding: '0.75rem 1.5rem',
+                borderRadius: '8px',
+                cursor: 'pointer',
+                fontSize: '1rem',
+                fontWeight: '500',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                width: '100%',
+                justifyContent: 'center'
+              }}
+            >
+              <FaPlus />
+              Добавить адрес склада/магазина
+            </button>
           </SettingsSection>
         </TabContent>
         <TabContent active={activeTab === 'addresses'}>
           <SettingsSection>
             <SectionTitle>
               <FaMapMarkerAlt />
-              Адреса магазина
+              Город магазина
             </SectionTitle>
             
-            <p style={{ color: '#6b7280', marginBottom: '1rem', fontSize: '0.875rem' }}>
-              💡 Добавьте адреса ваших пунктов выдачи. Эти адреса будут доступны при создании товаров.
+            <p style={{ color: '#6b7280', marginBottom: '1.5rem', fontSize: '0.875rem' }}>
+              💡 Выберите город, в котором находится ваш магазин. Это поможет покупателям найти ваши товары.
             </p>
             
-            {addresses.length > 0 ? (
-              addresses.map((address) => (
-                <AddressItem key={address.id}>
-                  <AddressInfo>
-                    <AddressName>{address.name}</AddressName>
-                    <AddressText>{address.address}</AddressText>
-                    {address.lat && address.lng && (
-                      <AddressText>Координаты: {address.lat}, {address.lng}</AddressText>
-                    )}
-                  </AddressInfo>
-                  <AddressActions>
-                    <ActionButton onClick={() => editAddress(address)} title="Редактировать">
-                      ✏️
-                    </ActionButton>
-                    <ActionButton onClick={() => deleteAddress(address.id)} title="Удалить">
-                      🗑️
-                    </ActionButton>
-                  </AddressActions>
-                </AddressItem>
-              ))
+            {/* Текущий выбранный город */}
+            {selectedCity ? (
+              <div style={{ 
+                background: '#f0f9ff', 
+                border: '1px solid #0ea5e9', 
+                borderRadius: '8px', 
+                padding: '1rem', 
+                marginBottom: '1.5rem',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center'
+              }}>
+                <div>
+                  <div style={{ fontWeight: '600', color: '#0369a1', fontSize: '1rem' }}>
+                    {selectedCity.name}
+                  </div>
+                  <div style={{ color: '#6b7280', fontSize: '0.875rem' }}>
+                    {selectedCity.region}
+                  </div>
+                </div>
+                <button
+                  onClick={clearCity}
+                  disabled={saving}
+                  style={{
+                    background: 'transparent',
+                    border: '1px solid #ef4444',
+                    color: '#ef4444',
+                    padding: '0.5rem 1rem',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    fontSize: '0.875rem'
+                  }}
+                >
+                  Изменить
+                </button>
+              </div>
             ) : (
-              <p style={{ color: '#6b7280', fontStyle: 'italic', textAlign: 'center', padding: '2rem' }}>
-                Адреса не добавлены
-              </p>
+              <div style={{ 
+                background: '#fef3c7', 
+                border: '1px solid #f59e0b', 
+                borderRadius: '8px', 
+                padding: '1rem', 
+                marginBottom: '1.5rem',
+                textAlign: 'center'
+              }}>
+                <div style={{ color: '#92400e', fontWeight: '500' }}>
+                  Город магазина не выбран
+                </div>
+                <div style={{ color: '#a16207', fontSize: '0.875rem', marginTop: '0.25rem' }}>
+                  Выберите город из списка ниже
+                </div>
+              </div>
             )}
             
-            <AddAddressButton onClick={addNewAddress} disabled={saving}>
-              <FaPlus />
-              Добавить адрес
-            </AddAddressButton>
+            {/* Поиск города */}
+            <div style={{ marginBottom: '1rem' }}>
+              <input
+                type="text"
+                placeholder="Поиск города..."
+                value={searchQuery}
+                onChange={(e) => handleCitySearch(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '0.75rem',
+                  border: '1px solid #d1d5db',
+                  borderRadius: '6px',
+                  fontSize: '1rem',
+                  outline: 'none'
+                }}
+              />
+            </div>
+            
+            {/* Список городов */}
+            <div style={{ 
+              maxHeight: '400px', 
+              overflowY: 'auto', 
+              border: '1px solid #e5e7eb', 
+              borderRadius: '8px',
+              background: 'white'
+            }}>
+              {filteredCities.length > 0 ? (
+                filteredCities.map((city) => (
+                  <div
+                    key={city.id}
+                    onClick={() => selectCity(city)}
+                    style={{
+                      padding: '0.75rem 1rem',
+                      borderBottom: '1px solid #f3f4f6',
+                      cursor: 'pointer',
+                      transition: 'background-color 0.2s',
+                      background: selectedCity?.id === city.id ? '#dbeafe' : 'white'
+                    }}
+                    onMouseEnter={(e) => e.target.style.background = '#f9fafb'}
+                    onMouseLeave={(e) => e.target.style.background = selectedCity?.id === city.id ? '#dbeafe' : 'white'}
+                  >
+                    <div style={{ fontWeight: '500', color: '#374151' }}>
+                      {city.name}
+                    </div>
+                    <div style={{ fontSize: '0.875rem', color: '#6b7280' }}>
+                      {city.region}
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div style={{ 
+                  padding: '2rem', 
+                  textAlign: 'center', 
+                  color: '#6b7280',
+                  fontStyle: 'italic' 
+                }}>
+                  {searchQuery ? 'Города не найдены' : 'Загрузка городов...'}
+                </div>
+              )}
+            </div>
           </SettingsSection>
         </TabContent>
       </TabContainer>
@@ -1445,18 +2028,55 @@ function SellerSettingsPage() {
         </AddressModal>
       )}
 
-      {/* Модальное окно с картой */}
+      {/* Модальное окно с Яндекс.Картой */}
       {showMap && (
         <MapModal onClick={() => setShowMap(false)}>
           <MapContainer onClick={(e) => e.stopPropagation()}>
             <MapTitle>
               <FaMapMarkerAlt />
-              Выберите координаты на карте
+              Выберите адрес на Яндекс.Карте
             </MapTitle>
             
+            {/* Поиск по адресу */}
             <div style={{ marginBottom: '1rem' }}>
               <AddressFormGroup>
-                <AddressLabel>Введите координаты вручную:</AddressLabel>
+                <AddressLabel>Поиск адреса:</AddressLabel>
+                <AddressInput
+                  type="text"
+                  placeholder="Введите адрес для поиска (например: Москва, Красная площадь, 1)"
+                  id="address-search"
+                  style={{ marginBottom: '0.5rem' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const query = document.getElementById('address-search').value;
+                    if (query.trim()) {
+                      searchAddressOnMap(query);
+                    } else {
+                      setMessage({ type: 'error', text: 'Введите адрес для поиска' });
+                    }
+                  }}
+                  style={{
+                    background: '#10b981',
+                    color: 'white',
+                    border: 'none',
+                    padding: '0.5rem 1rem',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    fontSize: '0.875rem',
+                    marginRight: '0.5rem'
+                  }}
+                >
+                  🔍 Найти на карте
+                </button>
+              </AddressFormGroup>
+            </div>
+            
+            {/* Ручной ввод координат */}
+            <div style={{ marginBottom: '1rem' }}>
+              <AddressFormGroup>
+                <AddressLabel>Или введите координаты вручную:</AddressLabel>
                 <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }}>
                   <AddressInput
                     type="number"
@@ -1487,7 +2107,7 @@ function SellerSettingsPage() {
                     }
                   }}
                   style={{
-                    background: '#10b981',
+                    background: '#3b82f6',
                     color: 'white',
                     border: 'none',
                     padding: '0.5rem 1rem',
@@ -1501,30 +2121,104 @@ function SellerSettingsPage() {
               </AddressFormGroup>
             </div>
             
-            <div style={{ height: '400px', border: '1px solid #d1d5db', borderRadius: '6px', marginBottom: '1rem' }}>
-              <iframe
-                src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2245.371615257803!2d37.6176!3d55.7558!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x0%3A0x0!2zNTXCsDQ1JzIwLjkiTiAzN8KwMzcnMDMuNCJF!5e0!3m2!1sru!2sru!4v1234567890"
-                width="100%"
-                height="100%"
-                style={{ border: 0 }}
-                allowFullScreen=""
-                loading="lazy"
-                referrerPolicy="no-referrer-when-downgrade"
-                title="Google Maps"
-              />
+            {/* Яндекс.Карта */}
+            <div style={{ height: '450px', border: '1px solid #d1d5db', borderRadius: '6px', marginBottom: '1rem', position: 'relative' }}>
+              <div 
+                ref={mapRef}
+                id="yandex-map" 
+                style={{ 
+                  width: '100%', 
+                  height: '100%', 
+                  borderRadius: '6px',
+                  background: '#f5f5f5'
+                }}
+              >
+                {!mapLoaded && (
+                  <div style={{
+                    position: 'absolute',
+                    top: '50%',
+                    left: '50%',
+                    transform: 'translate(-50%, -50%)',
+                    textAlign: 'center',
+                    color: '#6b7280'
+                  }}>
+                    <div style={{ marginBottom: '0.5rem' }}>🗺️</div>
+                    <div>Загрузка карты...</div>
+                  </div>
+                )}
+              </div>
+              
+              {/* Индикатор выбранной точки */}
+              {selectedCoords && (
+                <div style={{
+                  position: 'absolute',
+                  top: '10px',
+                  right: '10px',
+                  background: 'rgba(0, 0, 0, 0.8)',
+                  color: 'white',
+                  padding: '0.5rem',
+                  borderRadius: '6px',
+                  fontSize: '0.75rem',
+                  maxWidth: '200px'
+                }}>
+                  <div>📍 {selectedCoords.lat.toFixed(6)}, {selectedCoords.lng.toFixed(6)}</div>
+                  {newAddress.address && (
+                    <div style={{ marginTop: '0.25rem', fontSize: '0.7rem', opacity: 0.9 }}>
+                      🏠 {newAddress.address.length > 40 ? newAddress.address.substring(0, 40) + '...' : newAddress.address}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
             
-            <p style={{ marginBottom: '1rem', color: '#6b7280', fontSize: '0.875rem' }}>
-              💡 Используйте Google Maps для поиска адреса. Скопируйте координаты из карты и вставьте их в поля выше.
-            </p>
+            <div style={{ 
+              background: '#f0f9ff', 
+              border: '1px solid #0ea5e9', 
+              borderRadius: '6px', 
+              padding: '0.75rem', 
+              marginBottom: '1rem' 
+            }}>
+              <p style={{ margin: 0, color: '#0369a1', fontSize: '0.875rem' }}>
+                💡 <strong>Как использовать:</strong>
+              </p>
+              <ul style={{ margin: '0.5rem 0 0 1rem', color: '#0369a1', fontSize: '0.8rem' }}>
+                <li>Введите адрес в поле поиска и нажмите "Найти на карте"</li>
+                <li><strong>Кликните на карте</strong> для выбора точки (появится красная метка)</li>
+                <li>Или введите координаты вручную</li>
+                <li>Выбранные координаты отображаются в правом верхнем углу карты</li>
+              </ul>
+            </div>
             
             <MapActions>
               <SaveButton onClick={() => setShowMap(false)}>
                 Отмена
               </SaveButton>
+              {selectedCoords && (
+                <SaveButton 
+                  onClick={async () => {
+                    // Получаем адрес по выбранным координатам перед использованием
+                    if (window.ymaps) {
+                      try {
+                        const geocoder = await window.ymaps.geocode([selectedCoords.lat, selectedCoords.lng]);
+                        const firstGeoObject = geocoder.geoObjects.get(0);
+                        const address = firstGeoObject ? firstGeoObject.getAddressLine() : '';
+                        handleMapSelection(selectedCoords.lat, selectedCoords.lng, address);
+                      } catch (error) {
+                        console.error('Ошибка получения адреса:', error);
+                        handleMapSelection(selectedCoords.lat, selectedCoords.lng);
+                      }
+                    } else {
+                      handleMapSelection(selectedCoords.lat, selectedCoords.lng);
+                    }
+                  }}
+                  style={{ background: '#10b981' }}
+                >
+                  ✅ Использовать выбранную точку
+                </SaveButton>
+              )}
               <SaveButton onClick={() => {
-                // Используем координаты Москвы как пример
-                handleMapSelection(55.7558, 37.6176, 'Москва, Красная площадь');
+                // Используем координаты центра Москвы как пример
+                handleMapSelection(55.7558, 37.6176, 'Москва, центр');
               }}>
                 Использовать пример (Москва)
               </SaveButton>

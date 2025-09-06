@@ -1,0 +1,78 @@
+services:
+  # API сервер
+  - type: web
+    name: arenda-api
+    env: docker
+    dockerfilePath: ./api/Dockerfile
+    dockerContext: ./api
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3001
+      - key: DB_HOST
+        fromDatabase:
+          name: arenda-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: arenda-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: arenda-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: arenda-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: arenda-db
+          property: password
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: EMAIL_HOST
+        value: smtp.gmail.com
+      - key: EMAIL_PORT
+        value: 587
+      - key: EMAIL_USER
+        sync: false
+      - key: EMAIL_PASS
+        sync: false
+
+  # Frontend приложение
+  - type: web
+    name: arenda-frontend
+    env: docker
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: ./frontend
+    envVars:
+      - key: REACT_APP_API_URL
+        fromService:
+          type: web
+          name: arenda-api
+          property: host
+
+  # PostgreSQL база данных
+  - type: pserv
+    name: arenda-db
+    env: docker
+    dockerfilePath: ./database/Dockerfile
+    dockerContext: ./database
+    plan: starter
+    envVars:
+      - key: POSTGRES_DB
+        value: arenda_db
+      - key: POSTGRES_USER
+        value: arenda_user
+      - key: POSTGRES_PASSWORD
+        generateValue: true

@@ -202,6 +202,86 @@ const NoReviews = styled.div`
   }
 `;
 
+const DialogueCard = styled.div`
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #f9fafb;
+  margin-bottom: 1.5rem;
+  overflow: hidden;
+  transition: all 0.2s ease;
+  
+  &:hover {
+    border-color: #d1d5db;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+  }
+`;
+
+const DialogueHeader = styled.div`
+  background: #f3f4f6;
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid #e5e7eb;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+`;
+
+const DialogueInfo = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: #6b7280;
+  font-size: 0.9rem;
+`;
+
+const DialogueDate = styled.span`
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+`;
+
+const DialogueContent = styled.div`
+  padding: 1.5rem;
+`;
+
+const BuyerReview = styled.div`
+  background: #fef3c7;
+  border: 1px solid #fcd34d;
+  border-radius: 8px;
+  padding: 1rem;
+  position: relative;
+  
+  &::before {
+    content: '👤 Покупатель';
+    position: absolute;
+    top: -8px;
+    left: 12px;
+    background: #d97706;
+    color: white;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+`;
+
+const ReviewContent = styled.div`
+  margin-top: 0.5rem;
+`;
+
+const DialogueReviewRating = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+`;
+
+const DialogueReviewComment = styled.p`
+  color: #374151;
+  line-height: 1.6;
+  margin: 0;
+  font-size: 0.95rem;
+`;
+
 const ProductReviews = ({ productId, productTitle }) => {
   const { user } = useAuth();
   const [reviews, setReviews] = useState([]);
@@ -216,21 +296,38 @@ const ProductReviews = ({ productId, productTitle }) => {
       try {
         setLoading(true);
         
+        console.log('🔍 Загрузка отзывов для товара:', productId);
+        
         // Загружаем отзывы о товаре
         const reviewsResponse = await reviewsAPI.getProductReviews(productId);
-        if (reviewsResponse.success) {
-          setReviews(reviewsResponse.reviews || []);
+        console.log('📡 Ответ API отзывов:', reviewsResponse);
+        
+        if (reviewsResponse.data && reviewsResponse.data.success) {
+          const reviewsData = reviewsResponse.data.reviews || reviewsResponse.data.data || [];
+          console.log('✅ Получены отзывы:', reviewsData);
+          setReviews(reviewsData);
+        } else {
+          console.log('⚠️ Нет отзывов или ошибка в ответе:', reviewsResponse);
+          setReviews([]);
         }
         
         // Если пользователь авторизован, загружаем его бронирования этого товара
         if (user) {
+          console.log('👤 Загрузка бронирований пользователя для товара:', productId);
           const bookingsResponse = await reviewsAPI.getUserProductBookings(productId);
-          if (bookingsResponse.success) {
-            setUserBookings(bookingsResponse.bookings || []);
+          console.log('📡 Ответ API бронирований:', bookingsResponse);
+          
+          if (bookingsResponse.data && bookingsResponse.data.success) {
+            const bookingsData = bookingsResponse.data.bookings || bookingsResponse.data.data || [];
+            console.log('✅ Получены бронирования:', bookingsData);
+            setUserBookings(bookingsData);
+          } else {
+            console.log('⚠️ Нет бронирований или ошибка в ответе:', bookingsResponse);
+            setUserBookings([]);
           }
         }
       } catch (err) {
-        console.error('Ошибка загрузки данных:', err);
+        console.error('❌ Ошибка загрузки данных:', err);
         setError('Ошибка загрузки данных');
       } finally {
         setLoading(false);
@@ -269,8 +366,11 @@ const ProductReviews = ({ productId, productTitle }) => {
   const handleAddReview = () => {
     // Находим завершенное бронирование этого товара
     const completedBooking = userBookings.find(booking => 
-      booking.status === 'completed' && !booking.has_review
+      (booking.status === 'completed' || booking.status === 'finished') && !booking.has_review
     );
+    
+    console.log('🔍 Поиск завершенного бронирования для отзыва:');
+    console.log('   completedBooking:', completedBooking);
     
     if (completedBooking) {
       setSelectedBooking(completedBooking);
@@ -284,15 +384,22 @@ const ProductReviews = ({ productId, productTitle }) => {
     try {
       if (!selectedBooking) return;
       
+      console.log('📝 Отправка отзыва:', reviewData);
+      console.log('   productId:', productId);
+      console.log('   bookingId:', selectedBooking.id);
+      
       const response = await reviewsAPI.createReviewForProduct(productId, selectedBooking.id, reviewData);
-      if (response.success) {
+      console.log('📡 Ответ API создания отзыва:', response);
+      
+      if (response.data && response.data.success) {
         // Обновляем список отзывов
         const newReview = {
-          ...response.review,
+          ...response.data.review,
           reviewer_first_name: user.first_name,
           reviewer_last_name: user.last_name,
           created_at: new Date().toISOString()
         };
+        console.log('✅ Новый отзыв добавлен:', newReview);
         setReviews(prev => [newReview, ...prev]);
         
         // Закрываем модальное окно
@@ -301,17 +408,78 @@ const ProductReviews = ({ productId, productTitle }) => {
         
         alert('Отзыв успешно добавлен!');
       } else {
-        alert(response.error || 'Ошибка при добавлении отзыва');
+        alert(response.data?.error || response.error || 'Ошибка при добавлении отзыва');
       }
     } catch (err) {
-      console.error('Ошибка при добавлении отзыва:', err);
+      console.error('❌ Ошибка при добавлении отзыва:', err);
       alert('Ошибка при добавлении отзыва');
     }
   };
 
   const canLeaveReview = user && userBookings.some(booking => 
-    booking.status === 'completed' && !booking.has_review
+    (booking.status === 'completed' || booking.status === 'finished') && !booking.has_review
   );
+
+  // Группируем отзывы в диалоги (только отзывы покупателей)
+  const groupReviewsIntoDialogues = (reviews) => {
+    const dialogues = [];
+    const processedReviews = new Set();
+    
+    reviews.forEach((review) => {
+      if (processedReviews.has(review.id)) return;
+      
+      // Определяем роль рецензента
+      const reviewerRole = review.reviewer_role || 
+                          (review.seller_id ? 'seller' : 'buyer') ||
+                          (review.user_id ? 'buyer' : 'seller');
+      
+      // Пропускаем отзывы продавцов, показываем только покупателей
+      if (reviewerRole === 'seller') {
+        processedReviews.add(review.id);
+        return;
+      }
+      
+      // Ищем связанные отзывы по booking_id (только от покупателей)
+      const relatedReviews = reviews.filter(r => 
+        r.id !== review.id && 
+        !processedReviews.has(r.id) &&
+        r.booking_id === review.booking_id &&
+        (r.reviewer_role === 'buyer' || 
+         (!r.reviewer_role && !r.seller_id && r.user_id))
+      );
+      
+      const dialogue = {
+        id: review.id,
+        buyerReview: review,  // Только отзыв покупателя
+        bookingId: review.booking_id || `review-${review.id}`,
+        createdAt: review.created_at
+      };
+      
+      // Если есть связанные отзывы от других покупателей, добавляем их
+      relatedReviews.forEach(relatedReview => {
+        processedReviews.add(relatedReview.id);
+      });
+      
+      dialogues.push(dialogue);
+      processedReviews.add(review.id);
+    });
+    
+    // Сортируем по дате отзыва покупателя
+    return dialogues.sort((a, b) => {
+      const aDate = new Date(a.buyerReview.created_at);
+      const bDate = new Date(b.buyerReview.created_at);
+      return bDate - aDate;
+    });
+  };
+
+  const reviewDialogues = groupReviewsIntoDialogues(reviews);
+
+  console.log('🔍 Проверка canLeaveReview:');
+  console.log('   user:', user);
+  console.log('   userBookings:', userBookings);
+  console.log('   completedBookings:', userBookings.filter(b => b.status === 'completed' || b.status === 'finished'));
+  console.log('   canLeaveReview:', canLeaveReview);
+  console.log('   reviewDialogues:', reviewDialogues);
 
   if (loading) {
     return (
@@ -339,6 +507,13 @@ const ProductReviews = ({ productId, productTitle }) => {
     ? (reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length).toFixed(1)
     : 0;
 
+  console.log('🎯 Рендер компонента ProductReviews:');
+  console.log('   productId:', productId);
+  console.log('   reviews:', reviews);
+  console.log('   averageRating:', averageRating);
+  console.log('   userBookings:', userBookings);
+  console.log('   canLeaveReview:', canLeaveReview);
+
   return (
     <>
       <ReviewsSection>
@@ -359,7 +534,7 @@ const ProductReviews = ({ productId, productTitle }) => {
           </ReviewsStats>
         </ReviewsHeader>
 
-        {reviews.length === 0 ? (
+        {reviewDialogues.length === 0 ? (
           <NoReviews>
             <div className="icon">📝</div>
             <div className="title">Пока нет отзывов</div>
@@ -367,48 +542,39 @@ const ProductReviews = ({ productId, productTitle }) => {
           </NoReviews>
         ) : (
           <ReviewsList>
-            {reviews.map((review) => (
-              <ReviewCard key={review.id}>
-                <ReviewHeader>
-                  <ReviewerInfo>
-                    <ReviewerAvatar>
-                      {getInitials(review.reviewer_first_name, review.reviewer_last_name)}
-                    </ReviewerAvatar>
-                    <ReviewerDetails>
-                      <ReviewerName>
-                        {review.reviewer_first_name} {review.reviewer_last_name}
-                      </ReviewerName>
-                      <ReviewDate>
-                        <FaCalendar />
-                        {formatDate(review.created_at)}
-                      </ReviewDate>
-                    </ReviewerDetails>
-                  </ReviewerInfo>
-                  <ReviewRating>
-                    <OverallRating>
-                      {renderStars(review.rating)}
-                      <span style={{ fontWeight: '600', marginLeft: '0.5rem' }}>
-                        {review.rating}/5
-                      </span>
-                    </OverallRating>
-                  </ReviewRating>
-                </ReviewHeader>
-                
-                <DetailedRatings>
-                  <RatingItem>
-                    <span>Пунктуальность:</span>
-                    {renderStars(review.punctuality_rating, 3)}
-                    <span>{review.punctuality_rating}/3</span>
-                  </RatingItem>
-                  <RatingItem>
-                    <span>Качество:</span>
-                    {renderStars(review.quality_rating, 3)}
-                    <span>{review.quality_rating}/3</span>
-                  </RatingItem>
-                </DetailedRatings>
-                
-                <ReviewComment>{review.comment}</ReviewComment>
-              </ReviewCard>
+            {reviewDialogues.map((dialogue) => (
+              <DialogueCard key={dialogue.id}>
+                <DialogueContent>
+                  {/* Отзыв покупателя */}
+                  <BuyerReview>
+                    <ReviewContent>
+                      <DialogueReviewRating>
+                        <OverallRating>
+                          {renderStars(dialogue.buyerReview.rating)}
+                          <span style={{ fontWeight: '600', marginLeft: '0.5rem' }}>
+                            {dialogue.buyerReview.rating}/5
+                          </span>
+                        </OverallRating>
+                      </DialogueReviewRating>
+                      
+                      <DetailedRatings>
+                        <RatingItem>
+                          <span>Пунктуальность:</span>
+                          {renderStars(dialogue.buyerReview.punctuality_rating, 3)}
+                          <span>{dialogue.buyerReview.punctuality_rating}/3</span>
+                        </RatingItem>
+                        <RatingItem>
+                          <span>Качество:</span>
+                          {renderStars(dialogue.buyerReview.quality_rating, 3)}
+                          <span>{dialogue.buyerReview.quality_rating}/3</span>
+                        </RatingItem>
+                      </DetailedRatings>
+                      
+                      <DialogueReviewComment>{dialogue.buyerReview.comment}</DialogueReviewComment>
+                    </ReviewContent>
+                  </BuyerReview>
+                </DialogueContent>
+              </DialogueCard>
             ))}
           </ReviewsList>
         )}

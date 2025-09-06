@@ -16,9 +16,37 @@ api.interceptors.request.use(
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
+    
+    // Детальное логирование запроса
+    const logData = {
+      method: config.method?.toUpperCase(),
+      url: config.url,
+      headers: config.headers,
+      hasToken: !!token
+    };
+    
+    if (config.data instanceof FormData) {
+      logData.dataType = 'FormData';
+      logData.formDataKeys = Array.from(config.data.keys());
+      logData.formDataValues = Array.from(config.data.entries()).map(([key, value]) => {
+        if (value instanceof File) {
+          return [key, `File: ${value.name} (${value.type}, ${value.size} bytes)`];
+        }
+        return [key, value];
+      });
+    } else if (config.data) {
+      logData.dataType = 'JSON/Object';
+      logData.data = config.data;
+    } else {
+      logData.dataType = 'No data';
+    }
+    
+    console.log('📤 API Request:', logData);
+    
     return config;
   },
   (error) => {
+    console.error('❌ Request Error:', error);
     return Promise.reject(error);
   }
 );
@@ -27,6 +55,30 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
+    console.error('❌ API Error:', {
+      status: error.response?.status,
+      statusText: error.response?.statusText,
+      url: error.config?.url,
+      method: error.config?.method,
+      data: error.response?.data,
+      headers: error.response?.headers,
+      message: error.message,
+      stack: error.stack
+    });
+    
+    // Дополнительная информация для отладки
+    if (error.response?.status >= 400) {
+      console.error('❌ HTTP Error Details:', {
+        status: error.response.status,
+        statusText: error.response.statusText,
+        url: error.config?.url,
+        method: error.config?.method?.toUpperCase(),
+        requestData: error.config?.data,
+        responseData: error.response.data,
+        responseHeaders: error.response.headers
+      });
+    }
+    
     if (error.response?.status === 401) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
@@ -103,6 +155,13 @@ export const sellersAPI = {
   deleteAddress: (addressId) => api.delete(`/seller-settings/addresses/${addressId}`),
   reorderAddresses: (addressIds) => api.put('/seller-settings/addresses/reorder', { addressIds }),
   
+  // Город магазина
+  getStoreCity: () => api.get('/seller-settings/store-city'),
+  updateStoreCity: (cityId) => api.put('/seller-settings/store-city', { cityId }),
+
+  // Статус заполнения профиля
+  getProfileCompletion: () => api.get('/seller-settings/profile-completion'),
+  
   // Публичные настройки магазина
   getPublicSettings: (sellerId) => api.get(`/seller-settings/${sellerId}/public`),
   
@@ -132,21 +191,41 @@ export const reviewsAPI = {
   getUserProductBookings: (productId) => api.get(`/reviews/product/${productId}/bookings`),
 };
 
+// API для акций (промо-наборов)
+export const promotionsAPI = {
+  // Продавец
+  getSellerPromotions: () => api.get('/promotions/seller'),
+  createPromotion: (formData) => api.post('/promotions/seller', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  updatePromotion: (id, data) => api.put(`/promotions/seller/${id}`, data),
+  updatePromotionCover: (id, formData) => api.put(`/promotions/seller/${id}/cover`, formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  // Публичные
+  getSellerPublicPromotions: (sellerId) => api.get(`/promotions/seller/${sellerId}/list`),
+  getPromotion: (id) => api.get(`/promotions/${id}`),
+  // Бронирование акций
+  checkAvailability: (id, params) => api.post(`/promotions/${id}/book?check_only=true`, params),
+  bookPromotion: (id, bookingData) => api.post(`/promotions/${id}/book`, bookingData),
+};
+
 
 
 // API для бронирований
 export const bookingsAPI = {
+  // === НОВЫЙ ЖИЗНЕННЫЙ ЦИКЛ БРОНИРОВАНИЯ ===
+  
   // Создание черновика бронирования
   createDraft: (bookingData) => api.post('/bookings/draft', bookingData),
   
-  // Проверка доступности товара
-  checkAvailability: (productId, params) => api.get(`/bookings/availability/${productId}`, { params }),
+  // Подписание договора клиентом и отправка продавцу (draft → pending)
+  signContractAndSubmit: (bookingId, contractData) => api.post(`/bookings/${bookingId}/sign-and-submit`, { contractData }),
   
-  // Отправка бронирования продавцу
-  submitBooking: (bookingId) => api.post(`/bookings/${bookingId}/submit`),
+  // Подписание договора продавцом и подтверждение (pending → confirmed)
+  signContractAndConfirm: (bookingId, contractData) => api.post(`/bookings/${bookingId}/sign-and-confirm`, { contractData }),
   
-  // Подтверждение бронирования продавцом
-  confirmBooking: (bookingId) => api.post(`/bookings/${bookingId}/confirm`),
+  // Передача товара в аренду (confirmed → in_progress)
+  transferItem: (bookingId) => api.post(`/bookings/${bookingId}/transfer`),
+  
+  // Завершение аренды - возврат товара (in_progress → completed)
+  completeBooking: (bookingId) => api.post(`/bookings/${bookingId}/complete`),
   
   // Отклонение бронирования продавцом
   rejectBooking: (bookingId, reason) => api.post(`/bookings/${bookingId}/reject`, { reason }),
@@ -154,8 +233,25 @@ export const bookingsAPI = {
   // Отмена бронирования
   cancelBooking: (bookingId, reason) => api.post(`/bookings/${bookingId}/cancel`, { reason }),
   
-  // Завершение бронирования (продавец)
-  completeBooking: (bookingId) => api.post(`/bookings/${bookingId}/complete`),
+  // Проверка доступности товара
+  checkAvailability: (productId, params) => api.get(`/bookings/availability/${productId}`, { params }),
+  
+  // === ОБРАТНАЯ СОВМЕСТИМОСТЬ ===
+  
+  // Старые методы для обратной совместимости
+  submitBooking: (bookingId, contractData) => {
+    if (contractData) {
+      return api.post(`/bookings/${bookingId}/sign-and-submit`, { contractData });
+    }
+    return api.post(`/bookings/${bookingId}/submit`);
+  },
+  
+  confirmBooking: (bookingId, contractData) => {
+    if (contractData) {
+      return api.post(`/bookings/${bookingId}/sign-and-confirm`, { contractData });
+    }
+    return api.post(`/bookings/${bookingId}/confirm`);
+  },
   
   // Получение списка бронирований пользователя
   getUserBookings: (params = {}) => api.get('/bookings', { params }),
@@ -190,6 +286,11 @@ export const messagesAPI = {
   getChats: () => api.get('/messages/chats'),
   getMessages: (chatId) => api.get(`/messages/${chatId}/messages`),
   sendMessage: (chatId, messageText) => api.post(`/messages/${chatId}/messages`, { message_text: messageText }),
+  sendMessageWithImage: (formData) => api.post('/messages/send-with-image', formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data'
+    }
+  }),
   getUnreadCount: () => api.get('/messages/unread-count'),
   markAsRead: (chatId) => api.patch(`/messages/${chatId}/mark-read`),
   initiateChat: (productId) => api.post(`/messages/initiate/${productId}`),
@@ -200,9 +301,22 @@ export const messagesAPI = {
 export const categoriesAPI = {
   getCategories: (params) => api.get('/categories', { params }),
   getCategory: (id) => api.get(`/categories/${id}`),
+  getCategoryDimensions: (id) => api.get(`/categories/${id}/dimensions`),
   createCategory: (categoryData) => api.post('/categories', categoryData),
   updateCategory: (id, categoryData) => api.put(`/categories/${id}`, categoryData),
   deleteCategory: (id) => api.delete(`/categories/${id}`),
+};
+
+// API для городов
+export const citiesAPI = {
+  // Получить все города
+  getCities: () => api.get('/cities'),
+  
+  // Поиск городов по названию
+  searchCities: (query) => api.get('/cities/search', { params: { q: query } }),
+  
+  // Получить город по ID
+  getCity: (cityId) => api.get(`/cities/${cityId}`),
 };
 
 // API для администратора
@@ -249,6 +363,70 @@ export const adminAPI = {
   updateReview: (id, reviewData) => api.put(`/admin/reviews/${id}`, reviewData),
   deleteReview: (id) => api.delete(`/admin/reviews/${id}`),
   moderateReview: (id, status, reason) => api.patch(`/admin/reviews/${id}/moderate`, { status, reason }),
+  
+  // Рекламы
+  getAdvertisements: () => api.get('/advertisements/admin/all'),
+  createAdvertisement: (adData) => {
+    // Если adData является FormData, не устанавливаем Content-Type
+    const config = adData instanceof FormData 
+      ? { headers: { 'Content-Type': 'multipart/form-data' } }
+      : {};
+    
+    console.log('🔄 Отправка запроса на создание рекламы:', {
+      config,
+      isFormData: adData instanceof FormData,
+      formDataKeys: adData instanceof FormData ? Array.from(adData.keys()) : Object.keys(adData)
+    });
+    
+    if (adData instanceof FormData) {
+      console.log('📋 Содержимое FormData:');
+      for (let [key, value] of adData.entries()) {
+        if (value instanceof File) {
+          console.log(`  ${key}: File(${value.name}, ${value.type}, ${value.size} bytes)`);
+        } else {
+          console.log(`  ${key}: ${value}`);
+        }
+      }
+    } else {
+      console.log('📋 Содержимое JSON данных:', adData);
+    }
+    
+    return api.post('/advertisements', adData, config);
+  },
+  updateAdvertisement: (id, adData) => {
+    // Если adData является FormData, не устанавливаем Content-Type
+    const config = adData instanceof FormData 
+      ? { headers: { 'Content-Type': 'multipart/form-data' } }
+      : {};
+    
+    console.log('🔄 Отправка запроса на обновление рекламы:', {
+      id,
+      config,
+      isFormData: adData instanceof FormData,
+      formDataKeys: adData instanceof FormData ? Array.from(adData.keys()) : Object.keys(adData)
+    });
+    
+    if (adData instanceof FormData) {
+      console.log('📋 Содержимое FormData:');
+      for (let [key, value] of adData.entries()) {
+        if (value instanceof File) {
+          console.log(`  ${key}: File(${value.name}, ${value.type}, ${value.size} bytes)`);
+        } else {
+          console.log(`  ${key}: ${value}`);
+        }
+      }
+    } else {
+      console.log('📋 Содержимое JSON данных:', adData);
+    }
+    
+    return api.put(`/advertisements/${id}`, adData, config);
+  },
+  deleteAdvertisement: (id) => api.delete(`/advertisements/${id}`),
+  toggleAdvertisementStatus: (id, isActive) => api.patch(`/advertisements/${id}/status`, { is_active: isActive }),
+  updateAdvertisementOrder: (advertisements) => api.patch('/advertisements/order', { advertisements }),
+  // Акции
+  getPromotions: () => api.get('/admin/promotions'),
+  updatePromotionStatus: (id, data) => api.patch(`/admin/promotions/${id}/status`, data),
 };
 
 // API для продавца
@@ -264,6 +442,27 @@ export const sellerAPI = {
     const config = productData instanceof FormData 
       ? { headers: { 'Content-Type': 'multipart/form-data' } }
       : {};
+    
+    console.log('🔄 Отправка запроса на обновление товара:', {
+      id,
+      config,
+      isFormData: productData instanceof FormData,
+      formDataKeys: productData instanceof FormData ? Array.from(productData.keys()) : Object.keys(productData)
+    });
+    
+    if (productData instanceof FormData) {
+      console.log('📋 Содержимое FormData:');
+      for (let [key, value] of productData.entries()) {
+        if (value instanceof File) {
+          console.log(`  ${key}: File(${value.name}, ${value.type}, ${value.size} bytes)`);
+        } else {
+          console.log(`  ${key}: ${value}`);
+        }
+      }
+    } else {
+      console.log('📋 Содержимое JSON данных:', productData);
+    }
+    
     return api.put(`/seller/products/${id}`, productData, config);
   },
   archiveProduct: (id) => api.patch(`/seller/products/${id}/archive`),
@@ -273,6 +472,13 @@ export const sellerAPI = {
   getProductImages: (productId) => api.get(`/seller/products/${productId}/images`),
   deleteProductImage: (productId, imageId) => api.delete(`/seller/products/${productId}/images/${imageId}`),
   setPrimaryImage: (productId, imageId) => api.patch(`/seller/products/${productId}/images/${imageId}/primary`),
+  updateImageOrder: (productId, orderData) => api.patch(`/seller/products/${productId}/images/order`, { images: orderData }),
+  replaceProductImage: (productId, imageId, formData) => api.put(`/seller/products/${productId}/images/${imageId}`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  }),
+  addProductImages: (productId, formData) => api.post(`/seller/products/${productId}/images`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  }),
   
   // Заказы
   getOrders: (params) => api.get('/seller/orders', { params }),
@@ -292,6 +498,9 @@ export const sellerAPI = {
   
   // Обновление статуса бронирования
   updateBookingStatus: (id, statusData) => api.patch(`/seller/bookings/${id}/status`, statusData),
+  
+  // Отмена бронирования
+  cancelBooking: (id, reason) => api.post(`/bookings/${id}/cancel`, { reason }),
 };
 
 // API для клиента
@@ -363,13 +572,27 @@ export const notificationsAPI = {
 export const apiUtils = {
   // Обработка ошибок
   handleError: (error) => {
+    console.log('🔍 Обработка ошибки в handleError:', error);
+    
     if (error.response?.data?.error) {
-      return error.response.data.error;
+      console.log('📝 Найдена ошибка в response.data.error:', error.response.data.error);
+      return { message: error.response.data.error };
     }
     if (error.response?.data?.message) {
-      return error.response.data.message;
+      console.log('📝 Найдено сообщение в response.data.message:', error.response.data.message);
+      return { message: error.response.data.message };
     }
-    return 'Произошла ошибка при выполнении запроса';
+    if (error.message) {
+      console.log('📝 Найдено сообщение в error.message:', error.message);
+      return { message: error.message };
+    }
+    if (error.response?.status) {
+      console.log('📝 Найден статус ошибки:', error.response.status);
+      return { message: `HTTP ${error.response.status}: ${error.response.statusText || 'Ошибка запроса'}` };
+    }
+    
+    console.log('⚠️ Не удалось извлечь сообщение об ошибке, возвращаем дефолтное');
+    return { message: 'Произошла ошибка при выполнении запроса' };
   },
 
   // Форматирование даты
@@ -468,6 +691,66 @@ export const apiUtils = {
   validatePassword: (password) => {
     return password.length >= 6;
   },
+};
+
+// API для поиска
+export const searchAPI = {
+  search: (query, limit = 6) => api.get('/search', { params: { q: query, limit } }),
+};
+
+// API для email кампаний
+export const emailCampaignsAPI = {
+  // Шаблоны
+  getTemplates: (params) => api.get('/admin/email-campaigns/templates', { params }),
+  getTemplate: (id) => api.get(`/admin/email-campaigns/templates/${id}`),
+  createTemplate: (templateData) => api.post('/admin/email-campaigns/templates', templateData),
+  updateTemplate: (id, templateData) => api.put(`/admin/email-campaigns/templates/${id}`, templateData),
+  deleteTemplate: (id) => api.delete(`/admin/email-campaigns/templates/${id}`),
+  
+  // Кампании
+  getCampaigns: (params) => api.get('/admin/email-campaigns', { params }),
+  getCampaign: (id) => api.get(`/admin/email-campaigns/${id}`),
+  createCampaign: (campaignData) => api.post('/admin/email-campaigns', campaignData),
+  updateCampaign: (id, campaignData) => api.put(`/admin/email-campaigns/${id}`, campaignData),
+  deleteCampaign: (id) => api.delete(`/admin/email-campaigns/${id}`),
+  executeCampaign: (id) => api.post(`/admin/email-campaigns/${id}/execute`),
+  cancelCampaign: (id) => api.post(`/admin/email-campaigns/${id}/cancel`),
+  
+  // Статистика и логи
+  getCampaignStats: (id) => api.get(`/admin/email-campaigns/${id}/stats`),
+  getCampaignLogs: (id, params) => api.get(`/admin/email-campaigns/${id}/logs`, { params }),
+  
+  // Вспомогательные функции
+  getUsersByGroups: (groups) => api.post('/admin/email-campaigns/users-by-groups', { groups }),
+  sendTestEmail: (emailData) => api.post('/admin/email-campaigns/send-test-email', emailData),
+  getTemplateVariables: () => api.get('/admin/email-campaigns/template-variables'),
+};
+
+// API для избранного
+export const favoritesAPI = {
+  // Получить список избранного
+  getFavorites: (params) => api.get('/favorites', { params }),
+  
+  // Добавить товар в избранное
+  addToFavorites: (productId) => api.post('/favorites', { product_id: productId }),
+  
+  // Удалить товар из избранного
+  removeFromFavorites: (productId) => api.delete(`/favorites/${productId}`),
+  
+  // Проверить, находится ли товар в избранном
+  checkFavorite: (productId) => api.get(`/favorites/check/${productId}`),
+};
+
+// API для новостей
+export const newsAPI = {
+  getAllNews: (params) => api.get('/news', { params }),
+  getNewsBySlug: (slug) => api.get(`/news/${slug}`),
+  getNewsById: (id) => api.get(`/news/admin/${id}`),
+  createNews: (newsData) => api.post('/news', newsData),
+  updateNews: (id, newsData) => api.put(`/news/${id}`, newsData),
+  deleteNews: (id) => api.delete(`/news/${id}`),
+  toggleLike: (newsId) => api.post(`/news/${newsId}/like`),
+  getNewsStats: () => api.get('/news/admin/stats'),
 };
 
 export default api; 

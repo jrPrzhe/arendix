@@ -2,15 +2,34 @@ const { query } = require('../config/database');
 const { createQuantityFunctions } = require('./quantity-functions');
 
 const migrations = [
-  // Создание ENUM типов
-  `CREATE TYPE user_role AS ENUM ('client', 'seller', 'admin')`,
-  `CREATE TYPE booking_status AS ENUM ('draft', 'pending', 'confirmed', 'paid', 'in_progress', 'completed', 'cancelled')`,
-  `CREATE TYPE payment_status AS ENUM ('pending', 'completed', 'failed', 'refunded')`,
-  `CREATE TYPE product_status AS ENUM ('active', 'inactive', 'archived')`,
+  // Создание расширения для UUID
+  `CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`,
+  
+  // Создание ENUM типов (если не существуют)
+  `DO $$ BEGIN
+    CREATE TYPE user_role AS ENUM ('client', 'seller', 'admin');
+  EXCEPTION
+    WHEN duplicate_object THEN null;
+  END $$`,
+  `DO $$ BEGIN
+    CREATE TYPE booking_status AS ENUM ('draft', 'pending', 'confirmed', 'paid', 'in_progress', 'completed', 'cancelled');
+  EXCEPTION
+    WHEN duplicate_object THEN null;
+  END $$`,
+  `DO $$ BEGIN
+    CREATE TYPE payment_status AS ENUM ('pending', 'completed', 'failed', 'refunded');
+  EXCEPTION
+    WHEN duplicate_object THEN null;
+  END $$`,
+  `DO $$ BEGIN
+    CREATE TYPE product_status AS ENUM ('active', 'inactive', 'archived');
+  EXCEPTION
+    WHEN duplicate_object THEN null;
+  END $$`,
 
   // Таблица пользователей
   `CREATE TABLE IF NOT EXISTS users (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     email VARCHAR(255) UNIQUE NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     role user_role NOT NULL DEFAULT 'client',
@@ -18,19 +37,20 @@ const migrations = [
     last_name VARCHAR(100) NOT NULL,
     phone VARCHAR(20),
     avatar_url TEXT,
-    email_verified BOOLEAN DEFAULT FALSE,
+    email_verified BOOLEAN DEFAULT false,
     email_verification_token VARCHAR(255),
     password_reset_token VARCHAR(255),
     password_reset_expires TIMESTAMP,
     rating DECIMAL(3,2) DEFAULT 0,
     total_reviews INTEGER DEFAULT 0,
+    notifications_enabled BOOLEAN DEFAULT true,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
   )`,
 
   // Таблица категорий
   `CREATE TABLE IF NOT EXISTS categories (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     name VARCHAR(100) NOT NULL,
     slug VARCHAR(100) UNIQUE NOT NULL,
     description TEXT,
@@ -42,7 +62,7 @@ const migrations = [
 
   // Таблица товаров
   `CREATE TABLE IF NOT EXISTS products (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     category_id UUID REFERENCES categories(id),
     title VARCHAR(255) NOT NULL,
@@ -66,7 +86,7 @@ const migrations = [
 
   // Таблица бронирований
   `CREATE TABLE IF NOT EXISTS bookings (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     client_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     product_id UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
     seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -84,7 +104,7 @@ const migrations = [
 
   // Таблица платежей
   `CREATE TABLE IF NOT EXISTS payments (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     booking_id UUID NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
     amount DECIMAL(10,2) NOT NULL,
     payment_method VARCHAR(50) NOT NULL,
@@ -97,7 +117,7 @@ const migrations = [
 
   // Таблица отзывов
   `CREATE TABLE IF NOT EXISTS reviews (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     booking_id UUID NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
     reviewer_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     product_id UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
@@ -110,18 +130,18 @@ const migrations = [
 
   // Таблица сообщений
   `CREATE TABLE IF NOT EXISTS messages (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     sender_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     receiver_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     booking_id UUID REFERENCES bookings(id) ON DELETE CASCADE,
     content TEXT NOT NULL,
-    is_read BOOLEAN DEFAULT FALSE,
+    is_read BOOLEAN DEFAULT false,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
   )`,
 
   // Таблица избранного
   `CREATE TABLE IF NOT EXISTS favorites (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     product_id UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -130,7 +150,7 @@ const migrations = [
 
   // Таблица логов администратора
   `CREATE TABLE IF NOT EXISTS admin_logs (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     admin_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     action VARCHAR(100) NOT NULL,
     entity_type VARCHAR(50) NOT NULL,
@@ -160,7 +180,53 @@ const migrations = [
   `UPDATE products SET available_quantity = quantity WHERE available_quantity IS NULL`,
   `UPDATE bookings SET quantity = 1 WHERE quantity IS NULL`,
   // Флаг-заглушка для будущей оплаты
-  `ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payment_required BOOLEAN DEFAULT false`
+  `ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payment_required BOOLEAN DEFAULT false`,
+  
+  // Добавление поля notifications_enabled к существующим пользователям
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS notifications_enabled BOOLEAN DEFAULT true`,
+  
+  // Создание таблиц для email кампаний
+  `CREATE TABLE IF NOT EXISTS email_templates (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    name VARCHAR(255) NOT NULL,
+    subject VARCHAR(500) NOT NULL,
+    html_content TEXT NOT NULL,
+    description TEXT,
+    category VARCHAR(100) DEFAULT 'general',
+    is_active BOOLEAN DEFAULT true,
+    created_by UUID REFERENCES users(id),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+  )`,
+  
+  `CREATE TABLE IF NOT EXISTS email_campaigns (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    name VARCHAR(255) NOT NULL,
+    subject VARCHAR(500) NOT NULL,
+    html_content TEXT NOT NULL,
+    target_groups TEXT[] NOT NULL,
+    target_emails TEXT[],
+    status VARCHAR(50) DEFAULT 'draft',
+    scheduled_at TIMESTAMP WITH TIME ZONE,
+    sent_at TIMESTAMP WITH TIME ZONE,
+    total_recipients INTEGER DEFAULT 0,
+    sent_count INTEGER DEFAULT 0,
+    failed_count INTEGER DEFAULT 0,
+    created_by UUID REFERENCES users(id),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+  )`,
+  
+  `CREATE TABLE IF NOT EXISTS email_campaign_logs (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    campaign_id UUID REFERENCES email_campaigns(id) ON DELETE CASCADE,
+    user_id UUID REFERENCES users(id),
+    email VARCHAR(255) NOT NULL,
+    status VARCHAR(50) NOT NULL,
+    sent_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    error_message TEXT,
+    message_id VARCHAR(255)
+  )`
 ];
 
 // Индексы для оптимизации
@@ -180,7 +246,16 @@ const indexes = [
   `CREATE INDEX IF NOT EXISTS idx_reviews_product_id ON reviews(product_id)`,
   `CREATE INDEX IF NOT EXISTS idx_reviews_seller_id ON reviews(seller_id)`,
   `CREATE INDEX IF NOT EXISTS idx_products_quantity ON products(quantity, available_quantity)`,
-  `CREATE INDEX IF NOT EXISTS idx_bookings_quantity ON bookings(quantity)`
+  `CREATE INDEX IF NOT EXISTS idx_bookings_quantity ON bookings(quantity)`,
+  
+  // Индексы для email таблиц
+  `CREATE INDEX IF NOT EXISTS idx_email_templates_category ON email_templates(category)`,
+  `CREATE INDEX IF NOT EXISTS idx_email_templates_active ON email_templates(is_active)`,
+  `CREATE INDEX IF NOT EXISTS idx_email_campaigns_status ON email_campaigns(status)`,
+  `CREATE INDEX IF NOT EXISTS idx_email_campaigns_scheduled ON email_campaigns(scheduled_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_email_campaign_logs_campaign ON email_campaign_logs(campaign_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_email_campaign_logs_user ON email_campaign_logs(user_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_email_campaign_logs_status ON email_campaign_logs(status)`
 ];
 
 async function runMigrations() {

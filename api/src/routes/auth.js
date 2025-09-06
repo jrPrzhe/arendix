@@ -2,6 +2,18 @@ const express = require('express');
 const { body, validationResult } = require('express-validator');
 const authController = require('../controllers/authController');
 const { authenticateToken } = require('../middleware/auth');
+const rateLimit = require('express-rate-limit');
+
+// Rate limiting для аутентификации
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 минут
+  max: 5, // максимум 5 попыток
+  message: {
+    error: 'Слишком много попыток, попробуйте позже'
+  },
+  standardHeaders: true,
+  legacyHeaders: false
+});
 
 const router = express.Router();
 
@@ -12,6 +24,9 @@ const registerValidation = [
     .normalizeEmail()
     .withMessage('Введите корректный email адрес'),
   body('password')
+    .isLength({ min: 8 })
+    .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]/)
+    .withMessage('Пароль должен содержать минимум 8 символов, включая заглавные и строчные буквы, цифры и специальные символы')
     .isLength({ min: 6 })
     .withMessage('Пароль должен содержать минимум 6 символов'),
   body('first_name')
@@ -22,6 +37,11 @@ const registerValidation = [
     .trim()
     .isLength({ min: 2, max: 50 })
     .withMessage('Фамилия должна содержать от 2 до 50 символов'),
+  body('store_name')
+    .if(body('role').equals('seller'))
+    .trim()
+    .isLength({ min: 3, max: 100 })
+    .withMessage('Название магазина должно содержать от 3 до 100 символов'),
   body('phone')
     .optional()
     .matches(/^[\+]?[0-9\s\-\(\)]{10,}$/)
@@ -65,9 +85,9 @@ const handleValidationErrors = (req, res, next) => {
   next();
 };
 
-// Маршруты аутентификации (временно без валидации)
-router.post('/register', authController.register);
-router.post('/login', authController.login);
+// Маршруты аутентификации с валидацией
+router.post('/register', registerValidation, handleValidationErrors, authController.register);
+router.post('/login', loginValidation, handleValidationErrors, authController.login);
 router.get('/verify-email/:token', authController.verifyEmail);
 router.post('/resend-verification', authController.resendVerification);
 router.post('/forgot-password', 

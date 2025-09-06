@@ -406,6 +406,25 @@ const SellerBookingsPage = () => {
     }
   };
 
+  const handleCancel = async (bookingId) => {
+    const reason = prompt('Укажите причину отмены:');
+    if (reason) {
+      try {
+        setActionLoading(prev => ({ ...prev, [bookingId]: true }));
+        const response = await sellerAPI.cancelBooking(bookingId, reason);
+        if (response.data.success) {
+          await loadBookings();
+          alert('Бронирование отменено!');
+        }
+      } catch (error) {
+        console.error('Ошибка отмены:', error);
+        alert('Ошибка при отмене бронирования');
+      } finally {
+        setActionLoading(prev => ({ ...prev, [bookingId]: false }));
+      }
+    }
+  };
+
   const getColumnBookings = (status) => {
     if (status === 'completed') {
       return bookings.filter(booking => ['completed', 'cancelled', 'rejected'].includes(booking.status));
@@ -552,6 +571,20 @@ const getAllowedStatuses = (currentStatus) => {
                           >
                             <FaTimes />
                             Отклонить
+                          </ActionButton>
+                        </ActionButtons>
+                      )}
+                      
+                      {/* Кнопка отмены для разных статусов */}
+                      {['pending', 'confirmed'].includes(booking.status) && (
+                        <ActionButtons style={{ marginTop: booking.status === 'pending' ? '0.5rem' : '1rem' }}>
+                          <ActionButton
+                            className="secondary"
+                            onClick={() => handleCancel(booking.id)}
+                            disabled={actionLoading[booking.id]}
+                          >
+                            <FaBan />
+                            Отменить
                           </ActionButton>
                         </ActionButtons>
                       )}

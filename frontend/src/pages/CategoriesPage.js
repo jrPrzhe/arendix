@@ -3,7 +3,9 @@ import { useParams, useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FaShoppingCart, FaHeart, FaStar, FaMapMarkerAlt, FaInfoCircle, FaSort, FaTruck, FaStore, FaSortUp, FaSortDown, FaSortAmountDown, FaChevronDown, FaChevronUp } from 'react-icons/fa';
-import { publicCategoriesAPI, productsAPI } from '../utils/api';
+import { publicCategoriesAPI, productsAPI, favoritesAPI } from '../utils/api';
+import { useCity } from '../utils/cityContext';
+import { getImageUrl as getImageUrlUtil } from '../utils/imageUtils';
 
 const CategoriesPageContainer = styled.div`
   max-width: 1400px;
@@ -518,6 +520,7 @@ const ClearFiltersButton = styled.button`
 const CategoriesPage = () => {
   const { categoryId } = useParams();
   const navigate = useNavigate();
+  const { selectedCity } = useCity();
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(null);
@@ -535,14 +538,8 @@ const CategoriesPage = () => {
   // Состояние свернутости фильтров
   const [isFiltersCollapsed, setIsFiltersCollapsed] = useState(false);
 
-  // Функция для формирования полного URL изображения
-  const getImageUrl = (imagePath) => {
-    if (!imagePath) return null;
-    const baseUrl = process.env.REACT_APP_API_URL || 'http://localhost:8000';
-    const fullUrl = `${baseUrl}/${imagePath}`;
-    console.log('Image URL:', { imagePath, baseUrl, fullUrl });
-    return fullUrl;
-  };
+  // Используем импортированную утилиту getImageUrl
+  const getImageUrl = getImageUrlUtil;
 
   // Функция для получения основного изображения продукта
   const getProductImage = (product) => {
@@ -583,7 +580,7 @@ const CategoriesPage = () => {
         loadProducts(category.id);
       }
     }
-  }, [categoryId, categories, navigate]);
+  }, [categoryId, categories, selectedCity, navigate]);
 
   const loadCategories = async () => {
     try {
@@ -601,7 +598,16 @@ const CategoriesPage = () => {
   const loadProducts = async (categoryId) => {
     try {
       setLoading(true);
-      const response = await productsAPI.getProducts({ category: categoryId });
+      
+      // Формируем параметры запроса
+      const params = { category: categoryId };
+      
+      // Добавляем фильтр по городу, если он выбран
+      if (selectedCity) {
+        params.cityId = selectedCity.id;
+      }
+      
+      const response = await productsAPI.getProducts(params);
       const productsData = response.data.products || [];
       console.log('Loaded products:', productsData);
       setProducts(productsData);
@@ -628,10 +634,41 @@ const CategoriesPage = () => {
     console.log('Добавить в корзину:', product.id);
   };
 
-  const handleAddToFavorites = (e, product) => {
+  const handleAddToFavorites = async (e, product) => {
     e.stopPropagation();
-    // TODO: Добавить логику добавления в избранное
-    console.log('Добавить в избранное:', product.id);
+    try {
+      // Проверяем, авторизован ли пользователь
+      const token = localStorage.getItem('token');
+      if (!token) {
+        alert('Для добавления в избранное необходимо войти в систему');
+        navigate('/login');
+        return;
+      }
+
+      // Отправляем запрос на добавление в избранное
+      const response = await favoritesAPI.addToFavorites(product.id);
+      
+      if (response.data.success) {
+        alert('Товар добавлен в избранное!');
+      } else {
+        if (response.data.error === 'Product already in favorites') {
+          alert('Товар уже находится в избранном');
+        } else {
+          alert('Ошибка добавления в избранное: ' + (response.data.error || 'Неизвестная ошибка'));
+        }
+      }
+    } catch (error) {
+      console.error('Ошибка при добавлении в избранное:', error);
+      
+      if (error.response && error.response.status === 400) {
+        alert('Товар уже находится в избранном');
+      } else if (error.response && error.response.status === 401) {
+        alert('Для добавления в избранное необходимо войти в систему');
+        navigate('/login');
+      } else {
+        alert('Произошла ошибка при добавлении в избранное');
+      }
+    }
   };
 
   // Функция для применения фильтров
@@ -972,7 +1009,7 @@ const CategoriesPage = () => {
                           </ProductRating>
                           <ProductLocation>
                             <FaMapMarkerAlt />
-                            {product.pickup_city || product.pickup_address || 'Не указан'}
+                            {product.seller_city || product.pickup_city || product.pickup_address || 'Не указан'}
                           </ProductLocation>
                         </ProductMeta>
                         
@@ -992,17 +1029,11 @@ const CategoriesPage = () => {
                         
                         <ProductActions>
                           <ActionButton
+                            className="primary"
                             onClick={(e) => handleAddToFavorites(e, product)}
                           >
                             <FaHeart />
                             В избранное
-                          </ActionButton>
-                          <ActionButton
-                            className="primary"
-                            onClick={(e) => handleAddToCart(e, product)}
-                          >
-                            <FaShoppingCart />
-                            В корзину
                           </ActionButton>
                         </ProductActions>
                       </ProductInfo>

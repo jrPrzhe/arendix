@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
+import { useSearchParams } from 'react-router-dom';
 import { clientAPI, bookingsAPI, reviewsAPI } from '../utils/api';
 import { apiUtils } from '../utils/api';
 import { useAuth } from '../utils/authContext';
@@ -8,6 +9,10 @@ import ContractModal from '../components/ContractModal';
 import RequiredReviewsSection from '../components/RequiredReviewsSection';
 import ReviewModal from '../components/ReviewModal';
 import ReviewNotification from '../components/ReviewNotification';
+import BookingDetailsModal from '../components/BookingDetailsModal';
+import BookingUpdatesBadge from '../components/BookingUpdatesBadge';
+import RequiredReviewsBadge from '../components/RequiredReviewsBadge';
+import StatisticsChart from '../components/StatisticsChart';
 
 const DashboardContainer = styled.div`
   max-width: 1200px;
@@ -52,6 +57,30 @@ const MenuButton = styled.button`
   }
 `;
 
+const SubTabsContainer = styled.div`
+  display: flex;
+  gap: 10px;
+  margin-bottom: 20px;
+  padding: 0 10px;
+`;
+
+const SubTabButton = styled.button`
+  padding: 8px 16px;
+  background: ${props => props.active ? '#3498db' : '#f8f9fa'};
+  color: ${props => props.active ? 'white' : '#495057'};
+  border: 1px solid ${props => props.active ? '#3498db' : '#dee2e6'};
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+
+  &:hover {
+    background: ${props => props.active ? '#2980b9' : '#e9ecef'};
+    border-color: ${props => props.active ? '#2980b9' : '#adb5bd'};
+  }
+`;
+
 const ContentArea = styled.div`
   background: white;
   border-radius: 12px;
@@ -65,6 +94,13 @@ const StatsGrid = styled.div`
   grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
   gap: 20px;
   margin-bottom: 30px;
+`;
+
+const ChartsGrid = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));
+  gap: 20px;
+  margin-top: 30px;
 `;
 
 const StatCard = styled.div`
@@ -113,82 +149,23 @@ const EmptyState = styled.div`
   color: #6c757d;
 `;
 
-const ModalOverlay = styled.div`
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 1000;
-`;
-
-const ModalContent = styled.div`
-  background: white;
-  border-radius: 12px;
-  padding: 30px;
-  max-width: 600px;
-  width: 90%;
-  max-height: 80vh;
-  overflow-y: auto;
-  position: relative;
-`;
-
-const ModalHeader = styled.div`
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-  padding-bottom: 15px;
-  border-bottom: 2px solid #e9ecef;
-`;
-
-const ModalTitle = styled.h2`
-  color: #2c3e50;
-  margin: 0;
-`;
-
-const CloseButton = styled.button`
-  background: none;
-  border: none;
-  font-size: 24px;
-  cursor: pointer;
-  color: #6c757d;
-  
-  &:hover {
-    color: #343a40;
-  }
-`;
-
-const DetailRow = styled.div`
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 12px 0;
-  border-bottom: 1px solid #f8f9fa;
-  
-  &:last-child {
-    border-bottom: none;
-  }
-`;
-
-const DetailLabel = styled.span`
-  font-weight: 600;
-  color: #495057;
-`;
-
-const DetailValue = styled.span`
-  color: #6c757d;
-  text-align: right;
-`;
+// Стили для деталей бронирования удалены, так как теперь используется отдельный компонент
 
 const ClientDashboard = () => {
   const { user } = useAuth();
-  const [activeMenu, setActiveMenu] = useState('stats');
+  const [searchParams] = useSearchParams();
+  const bookingBadgeRef = React.useRef();
+  const reviewBadgeRef = React.useRef();
+  const [activeMenu, setActiveMenu] = useState(() => {
+    const tabParam = searchParams.get('tab');
+    return ['stats', 'bookings', 'favorites'].includes(tabParam) ? tabParam : 'stats';
+  });
+  const [activeBookingTab, setActiveBookingTab] = useState('active'); // 'active' или 'archive'
   const [stats, setStats] = useState({});
+  const [chartData, setChartData] = useState({
+    monthlyStats: [],
+    dailyActivity: []
+  });
   const [bookings, setBookings] = useState([]);
   const [favorites, setFavorites] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -215,6 +192,21 @@ const ClientDashboard = () => {
       const response = await clientAPI.getStats();
       if (response.data.success) {
         setStats(response.data.stats);
+        
+        // Обрабатываем данные для графиков
+        const processedChartData = {
+          monthlyStats: response.data.monthlyStats?.map(item => ({
+            date: item.date,
+            bookings: item.bookings_count,
+            spent: parseFloat(item.daily_spent || 0)
+          })) || [],
+          dailyActivity: response.data.dailyActivityStats?.map(item => ({
+            date: item.date,
+            activity: item.activity_count
+          })) || []
+        };
+        
+        setChartData(processedChartData);
       }
     } catch (error) {
       setError(apiUtils.handleError(error).message);
@@ -306,6 +298,7 @@ const ClientDashboard = () => {
       'draft': '#6c757d',
       'pending': '#ffc107',
       'confirmed': '#28a745',
+      'payment_pending': '#ff8c00',
       'paid': '#17a2b8',
       'ready': '#fd7e14',
       'in_progress': '#007bff',
@@ -323,6 +316,7 @@ const ClientDashboard = () => {
       'draft': 'Черновик',
       'pending': 'Ожидает подтверждения',
       'confirmed': 'Подтверждено',
+      'payment_pending': 'Ожидает подтверждения оплаты',
       'paid': 'Оплачено',
       'ready': 'Готово к передаче',
       'in_progress': 'В аренде',
@@ -363,53 +357,46 @@ const ClientDashboard = () => {
       
       setLoading(true);
       
-      // Сохраняем договор через API
-      console.log('💾 Сохраняем договор через API...');
-      const response = await clientAPI.saveContract(contractToView.id, { contractData });
+      // НОВЫЙ ПОДХОД: Подписываем договор и отправляем продавцу
+      console.log('💾 Подписываем договор и отправляем продавцу через НОВЫЙ API...');
+      const response = await bookingsAPI.signContractAndSubmit(contractToView.id, contractData);
       
-      console.log('📡 Ответ API сохранения договора:', response.data);
+      console.log('📡 Ответ API подписания договора:', response.data);
       
       if (response.data.success) {
-        console.log('✅ Договор успешно сохранен, обновляем статус...');
+        console.log('✅ Договор подписан и отправлен продавцу - статус изменен на pending');
         
-        // После успешного подписания договора обновляем статус на "pending"
-        const statusResponse = await clientAPI.updateBookingStatus(contractToView.id, { 
-          status: 'pending' 
-        });
+        // Обновляем список бронирований - статус должен измениться на pending
+        await loadBookings();
         
-        console.log('📡 Ответ API обновления статуса:', statusResponse.data);
+        // Проверяем, что данные обновились
+        console.log('🔄 Проверяем обновленные данные...');
+        const updatedBookings = await clientAPI.getBookings();
+        console.log('📋 Обновленные бронирования:', updatedBookings.data);
         
-        if (statusResponse.data.success) {
-          console.log('✅ Статус успешно обновлен, обновляем список бронирований...');
-          
-          // Обновляем список бронирований
-          await loadBookings();
-          
-          // Проверяем, что данные обновились
-          console.log('🔄 Проверяем обновленные данные...');
-          const updatedBookings = await clientAPI.getBookings();
-          console.log('📋 Обновленные бронирования:', updatedBookings.data);
-          
-          // Находим обновленное бронирование
-          const updatedBooking = updatedBookings.data.bookings?.find(b => b.id === contractToView.id);
-          if (updatedBooking) {
-            console.log('✅ Обновленное бронирование найдено:', {
-              id: updatedBooking.id,
-              status: updatedBooking.status,
-              client_agreement_accepted: updatedBooking.client_agreement_accepted,
-              client_agreement_accepted_at: updatedBooking.client_agreement_accepted_at
-            });
-          } else {
-            console.warn('⚠️ Обновленное бронирование не найдено');
-          }
-          
-          setError('');
-          alert('Договор успешно подписан! Статус изменен на "Ожидает подтверждения".');
-          closeContractModal();
+        // Находим обновленное бронирование
+        const updatedBooking = updatedBookings.data.bookings?.find(b => b.id === contractToView.id);
+        if (updatedBooking) {
+          console.log('✅ Обновленное бронирование найдено:', {
+            id: updatedBooking.id,
+            status: updatedBooking.status,
+            client_agreement_accepted: updatedBooking.client_agreement_accepted,
+            client_agreement_accepted_at: updatedBooking.client_agreement_accepted_at
+          });
         } else {
-          console.error('❌ Ошибка обновления статуса:', statusResponse.data.error);
-          setError('Договор подписан, но не удалось изменить статус: ' + statusResponse.data.error);
+          console.warn('⚠️ Обновленное бронирование не найдено');
         }
+        
+        setError('');
+        
+        // Показываем разные сообщения в зависимости от статуса
+        if (contractToView.status === 'draft') {
+          alert('Договор успешно подписан! Теперь свяжитесь с продавцом или администратором для изменения статуса бронирования.');
+        } else {
+          alert('Договор успешно подписан!');
+        }
+        
+        closeContractModal();
       } else {
         console.error('❌ Ошибка сохранения договора:', response.data.error);
         setError(response.data.error || 'Ошибка сохранения договора');
@@ -631,7 +618,7 @@ const ClientDashboard = () => {
   };
 
   // Функция для изменения статуса бронирования
-  const handleStatusChange = async (bookingId, newStatus) => {
+  const handleStatusChange = async (bookingId, newStatus, additionalData = {}) => {
     try {
       setLoading(true);
       
@@ -652,8 +639,14 @@ const ClientDashboard = () => {
         }
       }
       
+      // Формируем данные для отправки
+      const updateData = { 
+        status: newStatus,
+        ...additionalData
+      };
+      
       // Для других статусов выполняем обычное обновление
-      const response = await clientAPI.updateBookingStatus(bookingId, { status: newStatus });
+      const response = await clientAPI.updateBookingStatus(bookingId, updateData);
       if (response.data.success) {
         // Обновляем список бронирований
         await loadBookings();
@@ -676,9 +669,10 @@ const ClientDashboard = () => {
     const allowedTransitions = {
       'draft': ['pending', 'cancelled'],
       'pending': ['cancelled'],
-      'confirmed': ['cancelled'],
+      'confirmed': ['payment_pending', 'cancelled'],
+      'payment_pending': ['cancelled'],
       'paid': ['cancelled'],
-      'ready': ['cancelled'],
+      'ready': ['in_progress'],
       'in_progress': ['completed'],
       'completed': [],
       'cancelled': [],
@@ -698,10 +692,7 @@ const ClientDashboard = () => {
 
     try {
       setLoading(true);
-      const response = await clientAPI.updateBookingStatus(bookingToCancel.id, { 
-        status: 'cancelled',
-        cancel_reason: cancelReason.trim()
-      });
+      const response = await clientAPI.cancelBooking(bookingToCancel.id, cancelReason.trim());
       
       if (response.data.success) {
         await loadBookings();
@@ -770,6 +761,14 @@ const ClientDashboard = () => {
     }
   };
 
+  // Следим за изменениями URL-параметров
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (['stats', 'bookings', 'favorites'].includes(tabParam) && tabParam !== activeMenu) {
+      setActiveMenu(tabParam);
+    }
+  }, [searchParams, activeMenu]);
+
   // Загрузка данных при изменении активного меню
   useEffect(() => {
     if (!user) return; // Не загружаем данные, если пользователь не авторизован
@@ -781,6 +780,16 @@ const ClientDashboard = () => {
         break;
       case 'bookings':
         loadBookings();
+        // Помечаем уведомления о бронированиях как прочитанные
+        if (bookingBadgeRef.current?.markAsRead) {
+          bookingBadgeRef.current.markAsRead();
+        }
+        break;
+      case 'reviews':
+        // Помечаем уведомления об отзывах как просмотренные
+        if (reviewBadgeRef.current?.markAsViewed) {
+          reviewBadgeRef.current.markAsViewed();
+        }
         break;
       case 'favorites':
         loadFavorites();
@@ -798,38 +807,121 @@ const ClientDashboard = () => {
       ) : error ? (
         <div style={{ color: 'red' }}>Ошибка: {error}</div>
       ) : (
-        <StatsGrid>
-          <StatCard>
-            <StatNumber>{stats.total_bookings || 0}</StatNumber>
-            <StatLabel>Всего бронирований</StatLabel>
-          </StatCard>
-          <StatCard>
-            <StatNumber>{stats.active_bookings || 0}</StatNumber>
-            <StatLabel>Активные брони</StatLabel>
-          </StatCard>
-          <StatCard>
-            <StatNumber>₽{stats.total_spent || 0}</StatNumber>
-            <StatLabel>Потрачено</StatLabel>
-          </StatCard>
-          <StatCard>
-            <StatNumber>{stats.total_favorites || 0}</StatNumber>
-            <StatLabel>Избранных товаров</StatLabel>
-          </StatCard>
-        </StatsGrid>
+        <>
+          <StatsGrid>
+            <StatCard>
+              <StatNumber>{stats.total_bookings || 0}</StatNumber>
+              <StatLabel>Всего бронирований</StatLabel>
+            </StatCard>
+            <StatCard>
+              <StatNumber>{stats.active_bookings || 0}</StatNumber>
+              <StatLabel>Активные брони</StatLabel>
+            </StatCard>
+            <StatCard>
+              <StatNumber>₽{stats.total_spent || 0}</StatNumber>
+              <StatLabel>Потрачено</StatLabel>
+            </StatCard>
+            <StatCard>
+              <StatNumber>{stats.total_favorites || 0}</StatNumber>
+              <StatLabel>Избранных товаров</StatLabel>
+            </StatCard>
+          </StatsGrid>
+
+          <ChartsGrid>
+            <StatisticsChart
+              title="Мои бронирования"
+              icon="📋"
+              data={chartData.monthlyStats.map(item => ({ 
+                date: item.date, 
+                value: item.bookings 
+              }))}
+              color="#e74c3c"
+              yAxisLabel="Бронирования"
+              emptyMessage="Нет данных о бронированиях"
+            />
+            
+            <StatisticsChart
+              title="Потраченные средства"
+              icon="💸"
+              data={chartData.monthlyStats.map(item => ({ 
+                date: item.date, 
+                value: item.spent 
+              }))}
+              color="#27ae60"
+              yAxisLabel="Потрачено (₽)"
+              emptyMessage="Нет данных о тратах"
+            />
+            
+            <StatisticsChart
+              title="Активность"
+              icon="📊"
+              data={chartData.dailyActivity.map(item => ({ 
+                date: item.date, 
+                value: item.activity 
+              }))}
+              color="#9b59b6"
+              yAxisLabel="Активность"
+              emptyMessage="Нет данных об активности"
+            />
+          </ChartsGrid>
+        </>
       )}
     </div>
   );
 
+  // Функция для определения активных и архивных бронирований
+  const filterBookingsByTab = (bookings, tab) => {
+    const activeStatuses = ['draft', 'pending', 'confirmed', 'paid', 'ready', 'in_progress'];
+    const archiveStatuses = ['completed', 'cancelled', 'rejected'];
+    
+    if (tab === 'active') {
+      return bookings.filter(booking => activeStatuses.includes(booking.status));
+    } else {
+      return bookings.filter(booking => archiveStatuses.includes(booking.status));
+    }
+  };
+
+  const filteredBookings = filterBookingsByTab(bookings, activeBookingTab);
+
   const renderBookings = () => (
     <div>
-      {/* Секция необходимых отзывов */}
-      <RequiredReviewsSection userRole="client" data-section="reviews" />
-      
       <h2>Мои бронирования</h2>
+      
+      {/* Подвкладки */}
+      <SubTabsContainer>
+        <SubTabButton 
+          active={activeBookingTab === 'active'}
+          onClick={() => setActiveBookingTab('active')}
+        >
+          🟢 Активные ({filterBookingsByTab(bookings, 'active').length})
+        </SubTabButton>
+        <SubTabButton 
+          active={activeBookingTab === 'archive'}
+          onClick={() => setActiveBookingTab('archive')}
+        >
+          📂 Архив ({filterBookingsByTab(bookings, 'archive').length})
+        </SubTabButton>
+      </SubTabsContainer>
+
       {loading ? (
         <div>Загрузка бронирований...</div>
       ) : error ? (
         <div style={{ color: 'red' }}>Ошибка: {error}</div>
+      ) : filteredBookings.length === 0 ? (
+        <EmptyState>
+          <div>
+            {activeBookingTab === 'active' 
+              ? 'У вас пока нет активных бронирований'
+              : 'Архив бронирований пуст'
+            }
+          </div>
+          <div style={{ marginTop: '10px', fontSize: '0.9rem', color: '#6c757d' }}>
+            {activeBookingTab === 'active' 
+              ? 'Когда вы забронируете товары, они появятся здесь'
+              : 'Завершенные, отмененные и отклоненные бронирования будут отображаться здесь'
+            }
+          </div>
+        </EmptyState>
       ) : (
         <Table>
           <thead>
@@ -839,18 +931,17 @@ const ClientDashboard = () => {
               <Th>Дата аренды</Th>
               <Th>Статус</Th>
               <Th>Сумма</Th>
-              <Th>Изменить статус</Th>
               <Th>Договор</Th>
               <Th>Действия</Th>
             </tr>
           </thead>
           <tbody>
-            {bookings.length === 0 ? (
+            {filteredBookings.length === 0 ? (
               <tr>
-                <Td colSpan="8" style={{ textAlign: 'center' }}>Бронирования не найдены</Td>
+                <Td colSpan="7" style={{ textAlign: 'center' }}>Бронирования не найдены</Td>
               </tr>
             ) : (
-              bookings.map(booking => (
+              filteredBookings.map(booking => (
                 <tr key={booking.id}>
                   <Td>
                     <strong>{booking.product_name}</strong>
@@ -895,44 +986,94 @@ const ClientDashboard = () => {
                     })}
                   </Td>
                   <Td>
-                    <span style={{
-                      padding: '4px 8px',
-                      borderRadius: '4px',
-                      fontSize: '12px',
-                      fontWeight: 'bold',
-                      background: getStatusColor(booking.status),
-                      color: 'white'
-                    }}>
-                      {getStatusText(booking.status)}
-                    </span>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
+                      <span style={{
+                        padding: '4px 8px',
+                        borderRadius: '4px',
+                        fontSize: '12px',
+                        fontWeight: 'bold',
+                        background: getStatusColor(booking.status),
+                        color: 'white'
+                      }}>
+                        {getStatusText(booking.status)}
+                      </span>
+                      
+                      {/* Подсказка для статуса draft */}
+                      {booking.status === 'draft' && booking.client_agreement_accepted !== true && (
+                        <div style={{
+                          fontSize: '9px',
+                          color: '#e74c3c',
+                          fontStyle: 'italic',
+                          textAlign: 'center',
+                          background: '#ffeaa7',
+                          padding: '2px 6px',
+                          borderRadius: '3px',
+                          border: '1px dashed #e74c3c'
+                        }}>
+                          💡 Подпишите договор
+                        </div>
+                      )}
+                      
+                      {/* Подсказка для статуса draft после подписания */}
+                      {booking.status === 'draft' && booking.client_agreement_accepted === true && (
+                        <div style={{
+                          fontSize: '9px',
+                          color: '#00b894',
+                          fontStyle: 'italic',
+                          textAlign: 'center',
+                          background: '#d4edda',
+                          padding: '2px 6px',
+                          borderRadius: '3px',
+                          border: '1px dashed #00b894'
+                        }}>
+                          ✅ Договор подписан
+                        </div>
+                      )}
+                    </div>
                   </Td>
                   <Td>
                     <strong>₽{booking.total_amount}</strong>
                   </Td>
                   <Td>
-                    <select
-                      value={booking.status}
-                      onChange={(e) => handleStatusChange(booking.id, e.target.value)}
-                      style={{
-                        padding: '6px 10px',
-                        borderRadius: '4px',
-                        border: '1px solid #ddd',
-                        fontSize: '12px',
-                        background: 'white',
-                        cursor: 'pointer'
-                      }}
-                      disabled={loading}
-                    >
-                      <option value={booking.status}>{getStatusText(booking.status)}</option>
-                      {getAllowedStatuses(booking.status).map(status => (
-                        <option key={status} value={status}>
-                          {getStatusText(status)}
-                        </option>
-                      ))}
-                    </select>
-                  </Td>
-                  <Td>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                      {/* Кнопка подписания договора (для статуса draft, если клиент не подписал) */}
+                      {booking.status === 'draft' && booking.client_agreement_accepted !== true && (
+                        <button 
+                          onClick={() => openContractModal(booking, 'client')}
+                          style={{
+                            background: '#e74c3c',
+                            color: 'white',
+                            border: 'none',
+                            padding: '8px 12px',
+                            borderRadius: '4px',
+                            cursor: 'pointer',
+                            fontSize: '11px',
+                            fontWeight: 'bold'
+                          }}
+                        >
+                          ✍️ Подписать договор
+                        </button>
+                      )}
+                      
+                      {/* Кнопка подписания договора (для статуса pending, если клиент не подписал) */}
+                      {booking.status === 'pending' && booking.client_agreement_accepted !== true && (
+                        <button 
+                          onClick={() => openContractModal(booking, 'client')}
+                          style={{
+                            background: '#ffc107',
+                            color: 'white',
+                            border: 'none',
+                            padding: '8px 12px',
+                            borderRadius: '4px',
+                            cursor: 'pointer',
+                            fontSize: '11px',
+                            fontWeight: 'bold'
+                          }}
+                        >
+                          ✍️ Подписать договор
+                        </button>
+                      )}
+                      
                       {/* Кнопка просмотра договора */}
                       <button 
                         onClick={() => openContractModal(booking, 'view')}
@@ -950,7 +1091,7 @@ const ClientDashboard = () => {
                       </button>
                       
                       {/* Кнопка скачивания PDF (если оба подписали) */}
-                      {booking.client_agreement_accepted && booking.seller_agreement_accepted && (
+                      {booking.client_agreement_accepted === true && booking.seller_agreement_accepted === true && (
                         <button 
                           onClick={() => handleDownloadContract(booking.id)}
                           style={{
@@ -969,18 +1110,32 @@ const ClientDashboard = () => {
                       
                       {/* Статус согласий */}
                       <div style={{ fontSize: '10px', textAlign: 'center', marginTop: '4px' }}>
-                        {booking.client_agreement_accepted ? (
-                          <span style={{ color: '#28a745' }}>✅ Клиент подписал</span>
-                        ) : (
-                          <span style={{ color: '#ffc107' }}>⏳ Ожидает подписи</span>
-                        )}
+                        {(() => {
+                          // Проверяем все источники данных о подписи клиента
+                          const clientSigned = booking.client_agreement_accepted === true || 
+                                               booking.client_contract_data?.['Согласие_клиента'] === 'СОГЛАСЕН' ||
+                                               booking.seller_contract_data?.['Согласие_клиента'] === 'СОГЛАСЕН';
+                          
+                          return clientSigned ? (
+                            <span style={{ color: '#28a745' }}>✅ Клиент подписал</span>
+                          ) : (
+                            <span style={{ color: '#ffc107' }}>⏳ Ожидает подписи</span>
+                          );
+                        })()}
                       </div>
                       
-                      {booking.seller_agreement_accepted && (
-                        <div style={{ fontSize: '10px', textAlign: 'center', color: '#28a745' }}>
-                          ✅ Продавец подписал
-                        </div>
-                      )}
+                      {(() => {
+                        // Проверяем все источники данных о подписи продавца
+                        const sellerSigned = booking.seller_agreement_accepted === true || 
+                                             booking.seller_contract_data?.['Согласие_продавца'] === 'СОГЛАСЕН' ||
+                                             booking.client_contract_data?.['Согласие_продавца'] === 'СОГЛАСЕН';
+                        
+                        return sellerSigned && (
+                          <div style={{ fontSize: '10px', textAlign: 'center', color: '#28a745' }}>
+                            ✅ Продавец подписал
+                          </div>
+                        );
+                      })()}
                     </div>
                   </Td>
                   <Td>
@@ -1046,6 +1201,12 @@ const ClientDashboard = () => {
     </div>
   );
 
+  const renderReviews = () => (
+    <div>
+      <RequiredReviewsSection userRole="client" data-section="reviews" />
+    </div>
+  );
+
   const renderFavorites = () => (
     <div>
       <h2>Избранные товары</h2>
@@ -1088,224 +1249,15 @@ const ClientDashboard = () => {
     if (!showDetailsModal || !selectedBooking) return null;
 
     return (
-      <ModalOverlay onClick={closeDetailsModal}>
-        <ModalContent onClick={(e) => e.stopPropagation()}>
-          <ModalHeader>
-            <ModalTitle>Детали бронирования</ModalTitle>
-            <CloseButton onClick={closeDetailsModal}>&times;</CloseButton>
-          </ModalHeader>
-          
-          <div>
-            <DetailRow>
-              <DetailLabel>Номер бронирования:</DetailLabel>
-              <DetailValue>#{selectedBooking.id}</DetailValue>
-            </DetailRow>
-            
-            <DetailRow>
-              <DetailLabel>Товар:</DetailLabel>
-              <DetailValue>{selectedBooking.product_name}</DetailValue>
-            </DetailRow>
-            
-            <DetailRow>
-              <DetailLabel>Продавец:</DetailLabel>
-              <DetailValue>{selectedBooking.seller_name}</DetailValue>
-            </DetailRow>
-            
-            <DetailRow>
-              <DetailLabel>Дата начала:</DetailLabel>
-              <DetailValue>
-                {new Date(selectedBooking.start_date).toLocaleDateString('ru-RU', {
-                  day: '2-digit',
-                  month: '2-digit',
-                  year: 'numeric'
-                })}
-              </DetailValue>
-            </DetailRow>
-            
-            <DetailRow>
-              <DetailLabel>Дата окончания:</DetailLabel>
-              <DetailValue>
-                {new Date(selectedBooking.end_date).toLocaleDateString('ru-RU', {
-                  day: '2-digit',
-                  month: '2-digit',
-                  year: 'numeric'
-                })}
-              </DetailValue>
-            </DetailRow>
-            
-            <DetailRow>
-              <DetailLabel>Количество дней:</DetailLabel>
-              <DetailValue>{selectedBooking.total_days} дней</DetailValue>
-            </DetailRow>
-            
-            <DetailRow>
-              <DetailLabel>Статус:</DetailLabel>
-              <DetailValue>
-                <span style={{
-                  padding: '4px 8px',
-                  borderRadius: '4px',
-                  fontSize: '12px',
-                  fontWeight: 'bold',
-                  background: getStatusColor(selectedBooking.status),
-                  color: 'white'
-                }}>
-                  {getStatusText(selectedBooking.status)}
-                </span>
-              </DetailValue>
-            </DetailRow>
-            
-            {/* Информация о соглашениях */}
-            <DetailRow>
-              <DetailLabel>Договор аренды:</DetailLabel>
-              <DetailValue>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span>Клиент:</span>
-                    {selectedBooking.client_agreement_accepted ? (
-                      <span style={{ color: '#28a745', fontWeight: 'bold' }}>
-                        ✅ Подписан {selectedBooking.client_agreement_accepted_at && 
-                          new Date(selectedBooking.client_agreement_accepted_at).toLocaleDateString('ru-RU')
-                        }
-                      </span>
-                    ) : (
-                      <span style={{ color: '#ffc107' }}>⏳ Ожидает подписи</span>
-                    )}
-                  </div>
-                  
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span>Продавец:</span>
-                    {selectedBooking.seller_agreement_accepted ? (
-                      <span style={{ color: '#28a745', fontWeight: 'bold' }}>
-                        ✅ Подписан {selectedBooking.seller_agreement_accepted_at && 
-                          new Date(selectedBooking.seller_agreement_accepted_at).toLocaleDateString('ru-RU')
-                        }
-                      </span>
-                    ) : (
-                      <span style={{ color: '#6c757d' }}>⏳ Ожидает подписи клиента</span>
-                    )}
-                  </div>
-                  
-                  {/* Кнопки для работы с договором */}
-                  <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-                    <button
-                      onClick={() => openContractModal(selectedBooking, 'view')}
-                      style={{
-                        background: '#17a2b8',
-                        color: 'white',
-                        border: 'none',
-                        padding: '6px 12px',
-                        borderRadius: '4px',
-                        cursor: 'pointer',
-                        fontSize: '12px'
-                      }}
-                    >
-                      📋 Просмотреть договор
-                    </button>
-                    
-                    {selectedBooking.client_agreement_accepted && selectedBooking.seller_agreement_accepted && (
-                      <button
-                        onClick={() => handleDownloadContract(selectedBooking.id)}
-                        style={{
-                          background: '#28a745',
-                          color: 'white',
-                          border: 'none',
-                          padding: '6px 12px',
-                          borderRadius: '4px',
-                          cursor: 'pointer',
-                          fontSize: '12px'
-                        }}
-                      >
-                        📄 Скачать PDF
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </DetailValue>
-            </DetailRow>
-            
-            <DetailRow>
-              <DetailLabel>Сумма за день:</DetailLabel>
-              <DetailValue>₽{selectedBooking.price_per_day}</DetailValue>
-            </DetailRow>
-            
-            <DetailRow>
-              <DetailLabel>Общая сумма:</DetailLabel>
-              <DetailValue>
-                <strong style={{ fontSize: '18px', color: '#e74c3c' }}>
-                  ₽{selectedBooking.total_amount}
-                </strong>
-              </DetailValue>
-            </DetailRow>
-            
-            {selectedBooking.deposit_amount && (
-              <DetailRow>
-                <DetailLabel>Депозит:</DetailLabel>
-                <DetailValue>₽{selectedBooking.deposit_amount}</DetailValue>
-              </DetailRow>
-            )}
-            
-            {selectedBooking.pickup_notes && (
-              <DetailRow>
-                <DetailLabel>Примечания к получению:</DetailLabel>
-                <DetailValue>{selectedBooking.pickup_notes}</DetailValue>
-              </DetailRow>
-            )}
-            
-            <DetailRow>
-              <DetailLabel>Дата создания:</DetailLabel>
-              <DetailValue>
-                {new Date(selectedBooking.created_at).toLocaleDateString('ru-RU', {
-                  day: '2-digit',
-                  month: '2-digit',
-                  year: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit'
-                })}
-              </DetailValue>
-            </DetailRow>
-            
-            {selectedBooking.confirmed_at && (
-              <DetailRow>
-                <DetailLabel>Дата подтверждения:</DetailLabel>
-                <DetailValue>
-                  {new Date(selectedBooking.confirmed_at).toLocaleDateString('ru-RU', {
-                    day: '2-digit',
-                    month: '2-digit',
-                    year: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit'
-                  })}
-                </DetailValue>
-              </DetailRow>
-            )}
-            
-            {selectedBooking.cancelled_at && (
-              <DetailRow>
-                <DetailLabel>Дата отмены:</DetailLabel>
-                <DetailValue>
-                  {new Date(selectedBooking.cancelled_at).toLocaleDateString('ru-RU', {
-                    day: '2-digit',
-                    month: '2-digit',
-                    year: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit'
-                  })}
-                </DetailValue>
-              </DetailRow>
-            )}
-            
-            {selectedBooking.cancel_reason && (
-              <DetailRow>
-                <DetailLabel>Причина отмены:</DetailLabel>
-                <DetailValue style={{ color: '#dc3545' }}>{selectedBooking.cancel_reason}</DetailValue>
-              </DetailRow>
-            )}
-          </div>
-          
-          {/* Жизненный цикл заказа */}
-          <BookingLifecycle booking={selectedBooking} userRole="client" />
-        </ModalContent>
-      </ModalOverlay>
+      <BookingDetailsModal
+        isOpen={showDetailsModal}
+        onClose={closeDetailsModal}
+        booking={selectedBooking}
+        onViewContract={(booking) => openContractModal(booking, 'view')}
+        onDownloadContract={handleDownloadContract}
+        onStatusChange={handleStatusChange}
+        userRole="client"
+      />
     );
   };
 
@@ -1341,6 +1293,8 @@ const ClientDashboard = () => {
         return renderStats();
       case 'bookings':
         return renderBookings();
+      case 'reviews':
+        return renderReviews();
       case 'favorites':
         return renderFavorites();
       default:
@@ -1361,12 +1315,22 @@ const ClientDashboard = () => {
         >
           📊 Статистика
         </MenuButton>
-        <MenuButton 
-          active={activeMenu === 'bookings'} 
-          onClick={() => setActiveMenu('bookings')}
-        >
-          📋 Мои бронирования
-        </MenuButton>
+        <BookingUpdatesBadge ref={bookingBadgeRef} userRole="client">
+          <MenuButton 
+            active={activeMenu === 'bookings'} 
+            onClick={() => setActiveMenu('bookings')}
+          >
+            📋 Мои бронирования
+          </MenuButton>
+        </BookingUpdatesBadge>
+        <RequiredReviewsBadge ref={reviewBadgeRef} userRole="client">
+          <MenuButton 
+            active={activeMenu === 'reviews'} 
+            onClick={() => setActiveMenu('reviews')}
+          >
+            📝 Необходимые отзывы
+          </MenuButton>
+        </RequiredReviewsBadge>
         <MenuButton 
           active={activeMenu === 'favorites'} 
           onClick={() => setActiveMenu('favorites')}

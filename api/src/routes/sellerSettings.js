@@ -10,7 +10,7 @@ const fs = require('fs');
 // Настройка multer для загрузки изображений
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
-    const uploadDir = 'uploads/banners';
+    const uploadDir = 'E:\\arenda\\api\\uploads\\banners';
     if (!fs.existsSync(uploadDir)) {
       fs.mkdirSync(uploadDir, { recursive: true });
     }
@@ -404,6 +404,60 @@ router.post('/addresses', authenticateToken, requireSeller, async (req, res) => 
   }
 });
 
+// Изменить порядок адресов (ВАЖНО: должен быть ПЕРЕД /addresses/:addressId)
+router.put('/addresses/reorder', authenticateToken, requireSeller, async (req, res) => {
+  try {
+    const sellerId = req.user.id;
+    const { addressIds } = req.body;
+
+    console.log('🔄 Запрос на изменение порядка адресов');
+    console.log('👤 Seller ID:', sellerId);
+    console.log('📊 Address IDs:', addressIds);
+    console.log('📋 Request body:', req.body);
+
+    if (!Array.isArray(addressIds)) {
+      console.log('❌ Неверный формат данных - не массив');
+      return res.status(400).json({ success: false, error: 'Неверный формат данных' });
+    }
+
+    if (addressIds.length === 0) {
+      console.log('❌ Пустой массив адресов');
+      return res.status(400).json({ success: false, error: 'Список адресов не может быть пустым' });
+    }
+
+    // Проверяем, что все адреса принадлежат продавцу
+    const existingAddresses = await query(`
+      SELECT id FROM seller_addresses 
+      WHERE seller_id = $1 AND id = ANY($2)
+    `, [sellerId, addressIds]);
+
+    if (existingAddresses.rows.length !== addressIds.length) {
+      console.log('❌ Некоторые адреса не принадлежат продавцу');
+      return res.status(400).json({ success: false, error: 'Некоторые адреса не найдены' });
+    }
+
+    // Обновляем порядок адресов
+    for (let i = 0; i < addressIds.length; i++) {
+      console.log(`📝 Обновляем адрес ${addressIds[i]} -> display_order: ${i}`);
+      await query(`
+        UPDATE seller_addresses
+        SET display_order = $1
+        WHERE id = $2 AND seller_id = $3
+      `, [i, addressIds[i], sellerId]);
+    }
+
+    console.log('✅ Порядок адресов успешно обновлен');
+
+    res.json({
+      success: true,
+      message: 'Порядок адресов обновлен'
+    });
+  } catch (error) {
+    console.error('❌ Ошибка изменения порядка адресов:', error);
+    res.status(500).json({ success: false, error: 'Ошибка изменения порядка адресов' });
+  }
+});
+
 // Обновить адрес продавца
 router.put('/addresses/:addressId', authenticateToken, requireSeller, async (req, res) => {
   try {
@@ -497,32 +551,342 @@ router.delete('/addresses/:addressId', authenticateToken, requireSeller, async (
   }
 });
 
-// Изменить порядок адресов
-router.put('/addresses/reorder', authenticateToken, requireSeller, async (req, res) => {
+// ===== СТАТУС ЗАПОЛНЕНИЯ ПРОФИЛЯ =====
+
+// Получить статус заполнения профиля продавца
+router.get('/profile-completion', authenticateToken, requireSeller, async (req, res) => {
   try {
     const sellerId = req.user.id;
-    const { addressIds } = req.body;
 
-    if (!Array.isArray(addressIds)) {
-      return res.status(400).json({ success: false, error: 'Неверный формат данных' });
+    console.log('📊 Получение статуса заполнения профиля для продавца:', sellerId);
+
+    // Получаем основную информацию продавца
+    const userResult = await query(`
+      SELECT 
+        first_name,
+        last_name,
+        email,
+        phone,
+        store_name,
+        store_verified,
+        created_at
+      FROM users 
+      WHERE id = $1 AND role = 'seller'
+    `, [sellerId]);
+
+    if (userResult.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Продавец не найден' });
     }
 
-    // Обновляем порядок адресов
-    for (let i = 0; i < addressIds.length; i++) {
-      await query(`
-        UPDATE seller_addresses
-        SET display_order = $1
-        WHERE id = $2 AND seller_id = $3
-      `, [i, addressIds[i], sellerId]);
-    }
+    const sellerData = userResult.rows[0];
+
+    // Получаем город магазина
+    const cityResult = await query(`
+      SELECT 
+        sss.city_id,
+        c.name as city_name,
+        c.region as city_region
+      FROM seller_store_settings sss
+      LEFT JOIN cities c ON sss.city_id = c.id
+      WHERE sss.seller_id = $1
+    `, [sellerId]);
+
+    const cityData = cityResult.rows[0] || {};
+
+    // Получаем адреса складов
+    const addressesResult = await query(`
+      SELECT id, name, address, lat, lng, is_active, display_order
+      FROM seller_addresses
+      WHERE seller_id = $1
+      ORDER BY display_order, name
+    `, [sellerId]);
+
+    // Получаем расписание работы
+    const scheduleResult = await query(`
+      SELECT day_of_week, is_working_day, open_time, close_time
+      FROM seller_schedule
+      WHERE seller_id = $1
+      ORDER BY day_of_week
+    `, [sellerId]);
+
+    // Получаем категории (используем временную заглушку)
+    const categoriesResult = { rows: [] };
+
+    // Получаем баннер
+    const bannerResult = await query(`
+      SELECT banner_image_url, is_active
+      FROM seller_banners
+      WHERE seller_id = $1 AND is_active = true
+      ORDER BY created_at DESC
+      LIMIT 1
+    `, [sellerId]);
+
+    // Формируем объект с данными профиля
+    const profileData = {
+      // Основная информация
+      store_name: sellerData.store_name,
+      description: '', // Поле отсутствует в БД
+      phone: sellerData.phone,
+      email: sellerData.email,
+      first_name: sellerData.first_name,
+      last_name: sellerData.last_name,
+      is_verified: sellerData.store_verified,
+      
+      // Город
+      selectedCity: cityData.city_id ? {
+        id: cityData.city_id,
+        name: cityData.city_name,
+        region: cityData.city_region
+      } : null,
+      
+      // Адреса
+      addresses: addressesResult.rows,
+      
+      // Расписание
+      schedule: scheduleResult.rows,
+      
+      // Категории
+      categories: categoriesResult.rows,
+      
+      // Баннер
+      banner: bannerResult.rows[0] ? {
+        image_url: bannerResult.rows[0].banner_image_url
+      } : {}
+    };
+
+    // Логика расчета заполненности секций
+    const calculateSectionCompletion = (section, data) => {
+      const { requiredFields, optionalFields = [] } = section;
+      const allFields = [...requiredFields, ...optionalFields];
+      
+      if (allFields.length === 0) return 100;
+
+      let completedCount = 0;
+      let totalWeight = 0;
+
+      // Обязательные поля имеют больший вес
+      requiredFields.forEach(field => {
+        totalWeight += 2;
+        if (isFieldComplete(field, data)) {
+          completedCount += 2;
+        }
+      });
+
+      // Опциональные поля имеют меньший вес
+      optionalFields.forEach(field => {
+        totalWeight += 1;
+        if (isFieldComplete(field, data)) {
+          completedCount += 1;
+        }
+      });
+
+      return totalWeight > 0 ? Math.round((completedCount / totalWeight) * 100) : 0;
+    };
+
+    const isFieldComplete = (field, data) => {
+      switch (field) {
+        case 'store_name':
+          return data.store_name && data.store_name.trim().length > 0;
+          
+        case 'first_name':
+          return data.first_name && data.first_name.trim().length > 0;
+          
+        case 'last_name':
+          return data.last_name && data.last_name.trim().length > 0;
+          
+        case 'phone':
+          return data.phone && data.phone.trim().length > 0;
+          
+        case 'email':
+          return data.email && data.email.includes('@');
+          
+        case 'city':
+          return data.selectedCity && data.selectedCity.id;
+          
+        case 'addresses':
+          return data.addresses && Array.isArray(data.addresses) && data.addresses.length > 0;
+          
+        case 'schedule_exists':
+          // Если есть любое расписание (хоть какое), то 100%
+          return data.schedule && Array.isArray(data.schedule) && data.schedule.length > 0;
+          
+        case 'banner_image':
+          // Если загружен баннер, то 100%
+          return data.banner && data.banner.image_url && data.banner.image_url.trim().length > 0;
+          
+        default:
+          return false;
+      }
+    };
+
+    // Определяем секции для проверки
+    const sections = [
+      {
+        id: 'general',
+        title: 'Основная информация',
+        requiredFields: ['store_name', 'phone', 'email'],
+        optionalFields: ['first_name', 'last_name'],
+        weight: 25,
+      },
+      {
+        id: 'addresses',
+        title: 'Город магазина',
+        requiredFields: ['city'],
+        optionalFields: [],
+        weight: 20,
+      },
+      {
+        id: 'location',
+        title: 'Адреса складов',
+        requiredFields: ['addresses'],
+        optionalFields: [],
+        weight: 25,
+      },
+      {
+        id: 'schedule',
+        title: 'Расписание работы',
+        requiredFields: ['schedule_exists'],
+        optionalFields: [],
+        weight: 15,
+      },
+      // Убираем секцию 'categories' как запрошено
+      {
+        id: 'banner',
+        title: 'Оформление магазина',
+        requiredFields: ['banner_image'],
+        optionalFields: [],
+        weight: 15,
+      },
+    ];
+
+    // Рассчитываем заполненность каждой секции
+    const sectionsCompletion = sections.map(section => {
+      const completion = calculateSectionCompletion(section, profileData);
+      return {
+        ...section,
+        completion,
+        status: completion >= 80 ? 'complete' : completion >= 40 ? 'partial' : 'incomplete',
+      };
+    });
+
+    // Общий прогресс
+    const totalProgress = Math.round(
+      sectionsCompletion.reduce((sum, section) => sum + (section.completion * section.weight / 100), 0)
+    );
+
+    console.log('📈 Рассчитанный прогресс заполнения:', totalProgress);
 
     res.json({
       success: true,
-      message: 'Порядок адресов обновлен'
+      profileData,
+      completion: {
+        totalProgress,
+        sections: sectionsCompletion,
+        isComplete: totalProgress >= 90,
+        nextSteps: sectionsCompletion
+          .filter(s => s.completion < 80)
+          .sort((a, b) => b.weight - a.weight)
+          .slice(0, 3)
+          .map(s => ({
+            sectionId: s.id,
+            title: s.title,
+            completion: s.completion
+          }))
+      }
+    });
+
+  } catch (error) {
+    console.error('❌ Ошибка получения статуса заполнения профиля:', error);
+    res.status(500).json({ success: false, error: 'Ошибка получения статуса заполнения профиля' });
+  }
+});
+
+// ===== ГОРОД МАГАЗИНА =====
+
+// Получить текущий город магазина
+router.get('/store-city', authenticateToken, requireSeller, async (req, res) => {
+  try {
+    const sellerId = req.user.id;
+
+    const result = await query(`
+      SELECT 
+        sss.city_id,
+        c.name as city_name,
+        c.region as city_region
+      FROM seller_store_settings sss
+      LEFT JOIN cities c ON sss.city_id = c.id
+      WHERE sss.seller_id = $1
+    `, [sellerId]);
+
+    const cityData = result.rows[0] || {};
+
+    res.json({
+      success: true,
+      city: cityData.city_id ? {
+        id: cityData.city_id,
+        name: cityData.city_name,
+        region: cityData.city_region
+      } : null
     });
   } catch (error) {
-    console.error('Ошибка изменения порядка адресов:', error);
-    res.status(500).json({ success: false, error: 'Ошибка изменения порядка адресов' });
+    console.error('Ошибка получения города магазина:', error);
+    res.status(500).json({ success: false, error: 'Ошибка получения города магазина' });
+  }
+});
+
+// Установить город магазина
+router.put('/store-city', authenticateToken, requireSeller, async (req, res) => {
+  try {
+    const sellerId = req.user.id;
+    const { cityId } = req.body;
+
+    if (!cityId) {
+      return res.status(400).json({ success: false, error: 'Необходимо указать город' });
+    }
+
+    // Проверяем, существует ли город
+    const cityCheck = await query(`
+      SELECT id, name, region FROM cities WHERE id = $1 AND is_active = true
+    `, [cityId]);
+
+    if (cityCheck.rows.length === 0) {
+      return res.status(400).json({ success: false, error: 'Выбранный город не найден' });
+    }
+
+    // Проверяем, есть ли уже запись настроек магазина
+    const existingSettings = await query(`
+      SELECT id FROM seller_store_settings WHERE seller_id = $1
+    `, [sellerId]);
+
+    if (existingSettings.rows.length > 0) {
+      // Обновляем существующую запись
+      await query(`
+        UPDATE seller_store_settings 
+        SET city_id = $1, updated_at = NOW()
+        WHERE seller_id = $2
+      `, [cityId, sellerId]);
+    } else {
+      // Создаем новую запись
+      await query(`
+        INSERT INTO seller_store_settings (seller_id, city_id)
+        VALUES ($1, $2)
+      `, [sellerId, cityId]);
+    }
+
+    const city = cityCheck.rows[0];
+
+    res.json({
+      success: true,
+      message: 'Город магазина установлен',
+      city: {
+        id: city.id,
+        name: city.name,
+        region: city.region
+      }
+    });
+  } catch (error) {
+    console.error('Ошибка установки города магазина:', error);
+    res.status(500).json({ success: false, error: 'Ошибка установки города магазина' });
   }
 });
 

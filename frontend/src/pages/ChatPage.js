@@ -11,28 +11,31 @@ const ChatPageContainer = styled.div`
   max-width: 100%;
   margin: 0;
   padding: 0;
-  height: calc(100vh - 80px);
+  height: calc(100vh - 85px);
   display: flex;
   flex-direction: column;
   background: var(--bg-primary);
   font-family: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
-  padding-top: 80px;
   
   @media (max-width: 768px) {
-    height: calc(100vh - 80px);
+    height: calc(100vh - 75px);
     padding: 0;
-    padding-top: 80px;
   }
 `;
 
 const ChatLayout = styled.div`
   display: grid;
-  grid-template-columns: 30% 70%;
+  grid-template-columns: 350px 1fr;
   gap: 0;
   height: 100%;
   min-height: 0;
   margin: 0;
   padding: 0;
+  background: var(--bg-secondary);
+  
+  @media (max-width: 1200px) {
+    grid-template-columns: 300px 1fr;
+  }
   
   @media (max-width: 768px) {
     grid-template-columns: 1fr;
@@ -48,10 +51,12 @@ const ChatListWrapper = styled.div`
   position: relative;
   margin: 0;
   padding: 0;
+  background: var(--bg-card);
+  box-shadow: 2px 0 8px rgba(0, 0, 0, 0.1);
   
   @media (max-width: 768px) {
-    height: 250px;
-    min-height: 250px;
+    height: 300px;
+    min-height: 300px;
     border-right: none;
     border-bottom: 1px solid var(--border-primary);
   }
@@ -65,51 +70,55 @@ const ChatWindowWrapper = styled.div`
   position: relative;
   margin: 0;
   padding: 0;
+  background: var(--bg-primary);
 `;
 
 const PageHeader = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 15px 20px;
-  background: var(--bg-secondary);
+  padding: 1.5rem 2rem;
+  background: var(--bg-card);
   border-bottom: 1px solid var(--border-primary);
   flex-shrink: 0;
   margin: 0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
   
   @media (max-width: 768px) {
-    padding: 12px 15px;
+    padding: 1rem 1.5rem;
   }
 `;
 
 const PageTitle = styled.h1`
   color: var(--text-primary);
   margin: 0;
-  font-size: 1.5rem;
+  font-size: 1.8rem;
   font-weight: 700;
   line-height: 1.2;
   
   @media (max-width: 768px) {
-    font-size: 1.3rem;
+    font-size: 1.5rem;
   }
 `;
 
 const CloseButton = styled.button`
-  background: none;
-  border: none;
-  color: var(--text-secondary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-primary);
+  color: var(--text-primary);
   cursor: pointer;
   display: flex;
   align-items: center;
   gap: 0.5rem;
   font-size: 1rem;
-  transition: color 0.3s ease;
-  padding: 6px 10px;
-  border-radius: 6px;
+  font-weight: 500;
+  transition: all 0.2s ease;
+  padding: 0.75rem 1.25rem;
+  border-radius: 8px;
   
   &:hover {
-    color: var(--text-primary);
-    background: rgba(var(--text-primary-rgb, 255, 255, 255), 0.1);
+    background: var(--accent-warning);
+    color: white;
+    border-color: var(--accent-warning);
   }
 `;
 
@@ -119,19 +128,21 @@ const LoadingContainer = styled.div`
   align-items: center;
   justify-content: center;
   height: 100%;
-  color: #B0B6BB;
-  font-size: 16px;
+  color: var(--text-secondary);
+  font-size: 1.1rem;
+  font-weight: 500;
+  background: var(--bg-secondary);
 `;
 
 const LoadingSpinner = styled.div`
   display: inline-block;
-  width: 20px;
-  height: 20px;
-  border: 2px solid #2A2C31;
+  width: 24px;
+  height: 24px;
+  border: 3px solid var(--border-primary);
   border-radius: 50%;
-  border-top-color: #0088CC;
+  border-top-color: var(--accent-warning);
   animation: spin 1s ease-in-out infinite;
-  margin-right: 10px;
+  margin-right: 12px;
 
   @keyframes spin {
     to { transform: rotate(360deg); }
@@ -144,29 +155,32 @@ const NoChatsContainer = styled.div`
   align-items: center;
   justify-content: center;
   height: 100%;
-  color: #B0B6BB;
+  color: var(--text-secondary);
   text-align: center;
-  padding: 20px;
+  padding: 3rem;
+  background: var(--bg-secondary);
 `;
 
 const NoChatsIcon = styled.div`
-  font-size: 64px;
-  margin-bottom: 20px;
-  opacity: 0.5;
+  font-size: 5rem;
+  margin-bottom: 2rem;
+  opacity: 0.6;
 `;
 
 const NoChatsTitle = styled.div`
-  font-size: 18px;
+  font-size: 1.5rem;
   font-weight: 600;
-  margin-bottom: 10px;
-  color: #FFFFFF;
+  margin-bottom: 1rem;
+  color: var(--text-primary);
 `;
 
 const NoChatsText = styled.div`
-  font-size: 14px;
-  line-height: 1.5;
-  margin-bottom: 20px;
-  max-width: 400px;
+  font-size: 1.1rem;
+  line-height: 1.6;
+  margin-bottom: 2rem;
+  max-width: 500px;
+  color: var(--text-secondary);
+  font-weight: 500;
 `;
 
 const TitleContainer = styled.div`
@@ -211,28 +225,28 @@ const UnreadBadge = styled.span`
 
 const AdminCreateChatButton = styled.button`
   position: absolute;
-  bottom: 15px;
-  left: 15px;
-  background: #0088CC;
+  bottom: 1.5rem;
+  left: 1.5rem;
+  background: var(--accent-warning);
   color: white;
   border: none;
-  padding: 10px 16px;
+  padding: 1rem 1.5rem;
   border-radius: 8px;
-  font-size: 14px;
+  font-size: 1rem;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s ease;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
   font-family: inherit;
-  box-shadow: 0 2px 8px rgba(0, 136, 204, 0.3);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
   z-index: 100;
 
   &:hover {
-    background: #0077B3;
+    background: var(--accent-primary);
     transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(0, 136, 204, 0.4);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
   }
 
   &:active {
@@ -240,17 +254,17 @@ const AdminCreateChatButton = styled.button`
   }
 
   @media (max-width: 768px) {
-    padding: 10px 16px;
-    font-size: 13px;
-    bottom: 15px;
-    left: 15px;
+    padding: 0.875rem 1.25rem;
+    font-size: 0.95rem;
+    bottom: 1.5rem;
+    left: 1.5rem;
   }
 `;
 
 const CenteredAdminButton = styled(AdminCreateChatButton)`
   position: static;
   margin: 0 auto;
-  margin-top: 15px;
+  margin-top: 2rem;
 `;
 
 const ChatPage = () => {
@@ -268,19 +282,53 @@ const ChatPage = () => {
     loadChats();
     
     // Обновляем количество непрочитанных сообщений каждые 30 секунд
-    const interval = setInterval(loadUnreadCount, 30000);
+    const unreadInterval = setInterval(loadUnreadCount, 30000);
     
-    return () => clearInterval(interval);
+    // Обновляем список чатов каждые 60 секунд
+    const chatsInterval = setInterval(loadChats, 60000);
+    
+    // Обновляем при возвращении фокуса на страницу
+    const handleFocus = () => {
+      console.log('🔄 Страница получила фокус, обновляем чаты...');
+      loadChats();
+    };
+    
+    window.addEventListener('focus', handleFocus);
+    
+    return () => {
+      clearInterval(unreadInterval);
+      clearInterval(chatsInterval);
+      window.removeEventListener('focus', handleFocus);
+    };
   }, []);
 
   // Обработка параметра chatId из URL
   useEffect(() => {
     const chatId = searchParams.get('chatId');
+    console.log('🔍 Ищем чат с ID:', chatId);
+    console.log('📋 Доступные чаты:', chats);
+    
     if (chatId && chats.length > 0) {
-      // Ищем чат по chat_id в списке чатов
-      const chat = chats.find(c => c.chat_id === parseInt(chatId));
+      // Ищем чат по chat_id в списке чатов (проверяем и число, и строку)
+      const chat = chats.find(c => 
+        c.chat_id === parseInt(chatId) || 
+        c.chat_id === chatId ||
+        c.id === parseInt(chatId) ||
+        c.id === chatId
+      );
+      
+      console.log('💬 Найден чат:', chat);
+      
       if (chat) {
         setSelectedChat(chat);
+        console.log('✅ Чат выбран:', chat);
+      } else {
+        console.log('❌ Чат не найден. Попробуем обновить список чатов...');
+        // Если чат не найден, попробуем обновить список через небольшую задержку
+        setTimeout(() => {
+          console.log('🔄 Перезагружаем чаты...');
+          loadChats();
+        }, 1000);
       }
     }
   }, [searchParams, chats]);
@@ -355,7 +403,8 @@ const ChatPage = () => {
   };
 
   const handleCloseChat = () => {
-    navigate('/');
+    // Возврат на предыдущую страницу
+    navigate(-1);
   };
 
   if (loading) {

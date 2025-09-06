@@ -10,8 +10,8 @@ const { sendVerificationEmail, sendPasswordResetEmail } = require('../services/e
 const register = async (req, res) => {
   try {
     console.log('🔍 Начало регистрации пользователя...');
-    const { email, password, first_name, last_name, phone, role = 'client' } = req.body;
-    console.log('📧 Данные для регистрации:', { email, first_name, last_name, role });
+    const { email, password, first_name, last_name, store_name, phone, role = 'client' } = req.body;
+    console.log('📧 Данные для регистрации:', { email, first_name, last_name, store_name, role });
 
     // Проверка существования пользователя
     console.log('🔍 Проверка существования пользователя...');
@@ -32,10 +32,10 @@ const register = async (req, res) => {
     // Создание пользователя
     console.log('👤 Создание пользователя в БД...');
     const result = await query(`
-      INSERT INTO users (email, password_hash, first_name, last_name, phone, role, email_verified)
-      VALUES ($1, $2, $3, $4, $5, $6, $7)
-      RETURNING id, email, first_name, last_name, role, email_verified
-    `, [email, passwordHash, first_name, last_name, phone, role, false]);
+      INSERT INTO users (email, password_hash, first_name, last_name, store_name, phone, role, email_verified, store_verified)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      RETURNING id, email, first_name, last_name, store_name, role, email_verified, store_verified
+    `, [email, passwordHash, first_name, last_name, store_name, phone, role, false, false]);
 
     const user = result.rows[0];
     console.log('✅ Пользователь создан:', user.id);
@@ -73,8 +73,10 @@ const register = async (req, res) => {
         email: user.email,
         first_name: user.first_name,
         last_name: user.last_name,
+        store_name: user.store_name,
         role: user.role,
-        email_verified: user.email_verified
+        email_verified: user.email_verified,
+        store_verified: user.store_verified
       }
     });
 

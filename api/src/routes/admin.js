@@ -1,67 +1,250 @@
 const express = require('express');
 const router = express.Router();
 const { query } = require('../config/database');
-const { authenticateToken, requireRole } = require('../middleware/auth');
+const { authenticateToken } = require('../middleware/auth');
+const adminAuth = require('../middleware/adminAuth');
+// ===== Акции (promotions) — базовый раздел админки =====
+router.get('/promotions', authenticateToken, adminAuth.isAdmin, async (req, res) => {
+  try {
+    const rows = await query(`
+      SELECT p.*, u.store_name, u.email,
+        (SELECT COUNT(*) FROM promotion_items pi WHERE pi.promotion_id = p.id) as items_count
+      FROM promotions p
+      JOIN users u ON u.id = p.seller_id
+      ORDER BY p.created_at DESC
+    `);
+    res.json({ success: true, promotions: rows.rows });
+  } catch (e) {
+    console.error('Ошибка получения списка акций (админ):', e);
+    res.status(500).json({ success: false, error: 'Ошибка получения акций' });
+  }
+});
 
-const requireAdmin = requireRole(['admin']);
+router.patch('/promotions/:id/status', authenticateToken, adminAuth.isAdmin, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status, featured } = req.body;
+    const upd = await query(`
+      UPDATE promotions 
+      SET status = COALESCE($1, status), featured = COALESCE($2, featured), updated_at = NOW()
+      WHERE id = $3
+      RETURNING *
+    `, [status || null, typeof featured === 'boolean' ? featured : null, id]);
+    if (upd.rows.length === 0) return res.status(404).json({ success: false, error: 'Акция не найдена' });
+    res.json({ success: true, promotion: upd.rows[0] });
+  } catch (e) {
+    console.error('Ошибка обновления статуса акции (админ):', e);
+    res.status(500).json({ success: false, error: 'Ошибка обновления акции' });
+  }
+});
 
 // Получение статистики дашборда
-router.get('/stats', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/stats', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
-    // Общая статистика платформы
-    const statsResult = await query(`
-      SELECT 
-        (SELECT COUNT(*) FROM users WHERE role = 'client') as total_clients,
-        (SELECT COUNT(*) FROM users WHERE role = 'seller') as total_sellers,
-        (SELECT COUNT(*) FROM users WHERE role = 'admin') as total_admins,
-        (SELECT COUNT(*) FROM products) as total_products,
-        (SELECT COUNT(*) FROM products WHERE status = 'pending') as pending_products,
-        (SELECT COUNT(*) FROM bookings) as total_bookings,
-        (SELECT COUNT(*) FROM categories) as total_categories
+    console.log('📊 Запрос статистики администратора...');
+    
+    // Проверяем существование таблиц перед выполнением запросов
+    const tablesCheck = await query(`
+      SELECT table_name 
+      FROM information_schema.tables 
+      WHERE table_schema = 'public' 
+      AND table_name IN ('users', 'products', 'bookings', 'categories', 'reviews')
     `);
-
-    // Активность за последнюю неделю
-    const weeklyActivity = await query(`
-      SELECT 
-        DATE(created_at) as date,
-        COUNT(*) as new_users,
-        COUNT(CASE WHEN role = 'client' THEN 1 END) as new_clients,
-        COUNT(CASE WHEN role = 'seller' THEN 1 END) as new_sellers
-      FROM users 
-      WHERE created_at >= NOW() - INTERVAL '7 days'
-      GROUP BY DATE(created_at)
-      ORDER BY date DESC
-    `);
-
+    
+    const existingTables = tablesCheck.rows.map(row => row.table_name);
+    console.log('📋 Существующие таблицы:', existingTables);
+    
+    // Инициализируем статистику
+    let stats = {
+      total_clients: 0,
+      total_sellers: 0,
+      total_admins: 0,
+      total_products: 0,
+      pending_products: 0,
+      total_bookings: 0,
+      total_categories: 0,
+      total_reviews: 0,
+      total_revenue: 0
+    };
+    
+    // Статистика пользователей
+    if (existingTables.includes('users')) {
+      try {
+        const usersStats = await query(`
+          SELECT 
+            COUNT(CASE WHEN role = 'client' THEN 1 END) as total_clients,
+            COUNT(CASE WHEN role = 'seller' THEN 1 END) as total_sellers,
+            COUNT(CASE WHEN role = 'admin' THEN 1 END) as total_admins
+          FROM users
+        `);
+        
+        if (usersStats.rows[0]) {
+          stats.total_clients = parseInt(usersStats.rows[0].total_clients) || 0;
+          stats.total_sellers = parseInt(usersStats.rows[0].total_sellers) || 0;
+          stats.total_admins = parseInt(usersStats.rows[0].total_admins) || 0;
+        }
+        console.log('✅ Статистика пользователей получена');
+      } catch (error) {
+        console.log('⚠️ Ошибка получения статистики пользователей:', error.message);
+      }
+    }
+    
+    // Статистика товаров
+    if (existingTables.includes('products')) {
+      try {
+        const productsStats = await query(`
+          SELECT 
+            COUNT(*) as total_products,
+            COUNT(CASE WHEN status = 'pending' THEN 1 END) as pending_products,
+            COUNT(CASE WHEN status = 'active' THEN 1 END) as active_products,
+            COUNT(CASE WHEN status = 'inactive' THEN 1 END) as inactive_products,
+            COUNT(CASE WHEN status = 'rejected' THEN 1 END) as rejected_products
+          FROM products
+        `);
+        
+        if (productsStats.rows[0]) {
+          stats.total_products = parseInt(productsStats.rows[0].total_products) || 0;
+          stats.pending_products = parseInt(productsStats.rows[0].pending_products) || 0;
+          stats.active_products = parseInt(productsStats.rows[0].active_products) || 0;
+          stats.inactive_products = parseInt(productsStats.rows[0].inactive_products) || 0;
+          stats.rejected_products = parseInt(productsStats.rows[0].rejected_products) || 0;
+        }
+        console.log('✅ Статистика товаров получена:', {
+          total: stats.total_products,
+          pending: stats.pending_products,
+          active: stats.active_products
+        });
+      } catch (error) {
+        console.log('⚠️ Ошибка получения статистики товаров:', error.message);
+        // Устанавливаем значения по умолчанию
+        stats.total_products = 0;
+        stats.pending_products = 0;
+        stats.active_products = 0;
+        stats.inactive_products = 0;
+        stats.rejected_products = 0;
+      }
+    } else {
+      console.log('⚠️ Таблица products не существует, устанавливаем значения по умолчанию');
+      stats.total_products = 0;
+      stats.pending_products = 0;
+      stats.active_products = 0;
+      stats.inactive_products = 0;
+      stats.rejected_products = 0;
+    }
+    
+    // Статистика бронирований
+    if (existingTables.includes('bookings')) {
+      try {
+        const bookingsStats = await query(`
+          SELECT 
+            COUNT(*) as total_bookings,
+            COALESCE(SUM(total_amount), 0) as total_revenue
+          FROM bookings
+          WHERE status = 'completed'
+        `);
+        
+        if (bookingsStats.rows[0]) {
+          stats.total_bookings = parseInt(bookingsStats.rows[0].total_bookings) || 0;
+          stats.total_revenue = parseFloat(bookingsStats.rows[0].total_revenue) || 0;
+        }
+        console.log('✅ Статистика бронирований получена');
+      } catch (error) {
+        console.log('⚠️ Ошибка получения статистики бронирований:', error.message);
+      }
+    }
+    
+    // Статистика категорий
+    if (existingTables.includes('categories')) {
+      try {
+        const categoriesStats = await query('SELECT COUNT(*) as total_categories FROM categories');
+        if (categoriesStats.rows[0]) {
+          stats.total_categories = parseInt(categoriesStats.rows[0].total_categories) || 0;
+        }
+        console.log('✅ Статистика категорий получена');
+      } catch (error) {
+        console.log('⚠️ Ошибка получения статистики категорий:', error.message);
+      }
+    }
+    
+    // Статистика отзывов
+    if (existingTables.includes('reviews')) {
+      try {
+        const reviewsStats = await query('SELECT COUNT(*) as total_reviews FROM reviews');
+        if (reviewsStats.rows[0]) {
+          stats.total_reviews = parseInt(reviewsStats.rows[0].total_reviews) || 0;
+        }
+        console.log('✅ Статистика отзывов получена');
+      } catch (error) {
+        console.log('⚠️ Ошибка получения статистики отзывов:', error.message);
+      }
+    }
+    
+    // Добавляем общее количество пользователей
+    stats.total_users = stats.total_clients + stats.total_sellers + stats.total_admins;
+    
+    // Активность за последнюю неделю (если таблица users существует)
+    let weeklyActivity = [];
+    if (existingTables.includes('users')) {
+      try {
+        const weeklyResult = await query(`
+          SELECT 
+            DATE(created_at) as date,
+            COUNT(*) as new_users,
+            COUNT(CASE WHEN role = 'client' THEN 1 END) as new_clients,
+            COUNT(CASE WHEN role = 'seller' THEN 1 END) as new_sellers
+          FROM users 
+          WHERE created_at >= NOW() - INTERVAL '7 days'
+          GROUP BY DATE(created_at)
+          ORDER BY date DESC
+        `);
+        weeklyActivity = weeklyResult.rows;
+        console.log('✅ Активность за неделю получена');
+      } catch (error) {
+        console.log('⚠️ Ошибка получения активности за неделю:', error.message);
+      }
+    }
+    
     // Новые пользователи за последние 7 дней
-    const newUsers = await query(`
-      SELECT 
-        id,
-        first_name,
-        last_name,
-        email,
-        role,
-        created_at
-      FROM users 
-      WHERE created_at >= NOW() - INTERVAL '7 days'
-      ORDER BY created_at DESC
-      LIMIT 10
-    `);
-
+    let newUsers = [];
+    if (existingTables.includes('users')) {
+      try {
+        const newUsersResult = await query(`
+          SELECT 
+            id,
+            first_name,
+            last_name,
+            email,
+            role,
+            created_at
+          FROM users 
+          WHERE created_at >= NOW() - INTERVAL '7 days'
+          ORDER BY created_at DESC
+          LIMIT 10
+        `);
+        newUsers = newUsersResult.rows;
+        console.log('✅ Новые пользователи получены');
+      } catch (error) {
+        console.log('⚠️ Ошибка получения новых пользователей:', error.message);
+      }
+    }
+    
+    console.log('📊 Финальная статистика:', stats);
+    
     res.json({
       success: true,
-      stats: statsResult.rows[0],
-      weeklyActivity: weeklyActivity.rows,
-      newUsers: newUsers.rows
+      stats: stats,
+      weeklyActivity: weeklyActivity,
+      newUsers: newUsers
     });
+    
   } catch (error) {
-    console.error('Ошибка получения статистики:', error);
+    console.error('❌ Ошибка получения статистики:', error);
     res.status(500).json({ success: false, error: 'Ошибка получения статистики' });
   }
 });
 
 // Получение списка пользователей
-router.get('/users', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/users', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     const { page = 1, limit = 10, search = '', role = '', status = '' } = req.query;
     const offset = (page - 1) * limit;
@@ -127,7 +310,7 @@ router.get('/users', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 // Создание пользователя
-router.post('/users', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/users', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     const { first_name, last_name, email, password, role, phone } = req.body;
 
@@ -164,7 +347,7 @@ router.post('/users', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 // Обновление пользователя
-router.put('/users/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.put('/users/:id', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     const { first_name, last_name, email, role, status, phone } = req.body;
@@ -197,7 +380,7 @@ router.put('/users/:id', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 // Блокировка/разблокировка пользователя
-router.patch('/users/:id/status', authenticateToken, requireAdmin, async (req, res) => {
+  router.patch('/users/:id/status', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     const { status, reason } = req.body;
@@ -230,7 +413,7 @@ router.patch('/users/:id/status', authenticateToken, requireAdmin, async (req, r
 });
 
 // Удаление пользователя
-router.delete('/users/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.delete('/users/:id', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     const { id } = req.params;
 
@@ -283,7 +466,7 @@ router.delete('/users/:id', authenticateToken, requireAdmin, async (req, res) =>
 });
 
 // Получение списка товаров для модерации
-router.get('/products', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/products', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     const { page = 1, limit = 10, status = '', search = '', category_id = '' } = req.query;
     const offset = (page - 1) * limit;
@@ -352,7 +535,7 @@ router.get('/products', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 // Модерация товара
-router.patch('/products/:id/moderate', authenticateToken, requireAdmin, async (req, res) => {
+router.patch('/products/:id/moderate', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     console.log('🔍 Начало модерации товара...');
     const { id } = req.params;
@@ -402,7 +585,7 @@ router.patch('/products/:id/moderate', authenticateToken, requireAdmin, async (r
 });
 
 // Обновление товара
-router.put('/products/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.put('/products/:id', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     const { title, description, price_per_day, status, pickup_city, pickup_address } = req.body;
@@ -440,7 +623,7 @@ router.put('/products/:id', authenticateToken, requireAdmin, async (req, res) =>
 });
 
 // Удаление товара
-router.delete('/products/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.delete('/products/:id', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     const { id } = req.params;
 
@@ -458,14 +641,12 @@ router.delete('/products/:id', authenticateToken, requireAdmin, async (req, res)
       return res.status(400).json({ success: false, error: 'Нельзя удалить товар с активными бронированиями' });
     }
 
-    // Удаляем связанные данные
-    await query('DELETE FROM product_images WHERE product_id = $1', [id]);
-    await query('DELETE FROM reviews WHERE product_id = $1', [id]);
-    await query('DELETE FROM favorites WHERE product_id = $1', [id]);
-    await query('DELETE FROM product_views WHERE product_id = $1', [id]);
-
-    // Удаляем товар
-    const result = await query('DELETE FROM products WHERE id = $1 RETURNING id, title, seller_id', [id]);
+    // Используем безопасную функцию удаления товара
+    // Она сохранит отзывы о продавце, но уберет связь с товаром
+    await query('SELECT safe_delete_product($1)', [id]);
+    
+    // Получаем информацию об удаленном товаре для логирования
+    const result = { rows: [{ id, title: product.title, seller_id: product.seller_id }] };
 
     // Логирование действия администратора
     await query(`
@@ -485,7 +666,7 @@ router.delete('/products/:id', authenticateToken, requireAdmin, async (req, res)
 });
 
 // Получение списка категорий
-router.get('/categories', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/categories', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     const categoriesResult = await query(`
       SELECT 
@@ -515,7 +696,7 @@ router.get('/categories', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 // Создание категории
-router.post('/categories', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/categories', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     const { name, description, parent_id, icon_url, sort_order } = req.body;
 
@@ -576,7 +757,7 @@ router.post('/categories', authenticateToken, requireAdmin, async (req, res) => 
 });
 
 // Обновление категории
-router.put('/categories/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.put('/categories/:id', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     const { name, description, parent_id, icon_url, sort_order } = req.body;
@@ -646,7 +827,7 @@ router.put('/categories/:id', authenticateToken, requireAdmin, async (req, res) 
 });
 
 // Удаление категории
-router.delete('/categories/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.delete('/categories/:id', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     const { id } = req.params;
 
@@ -685,7 +866,7 @@ router.delete('/categories/:id', authenticateToken, requireAdmin, async (req, re
 });
 
 // Получение всех чатов для администратора
-router.get('/chats', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/chats', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     console.log('🔍 Получение всех чатов для админа...');
 
@@ -751,7 +932,7 @@ router.get('/chats', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 // Получение сообщений для конкретного чата (для админа)
-router.get('/chats/:chatId/messages', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/chats/:chatId/messages', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     console.log('🔍 Получение сообщений чата для админа...');
     const { chatId } = req.params;
@@ -790,7 +971,7 @@ router.get('/chats/:chatId/messages', authenticateToken, requireAdmin, async (re
 });
 
 // Отправка сообщения от имени админа
-router.post('/chats/:chatId/messages', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/chats/:chatId/messages', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     console.log('🔍 Отправка сообщения от админа...');
     const { chatId } = req.params;
@@ -836,7 +1017,7 @@ router.post('/chats/:chatId/messages', authenticateToken, requireAdmin, async (r
 });
 
 // Получение логов администратора
-router.get('/logs', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/logs', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     const { page = 1, limit = 20 } = req.query;
     const offset = (page - 1) * limit;
@@ -877,7 +1058,7 @@ router.get('/logs', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 // Получение всех пользователей для создания чатов (без пагинации)
-router.get('/users/all', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/users/all', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     const usersResult = await query(`
       SELECT 
@@ -904,7 +1085,7 @@ router.get('/users/all', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 // Создание чата между администратором и пользователем
-router.post('/chats/create', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/chats/create', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     const { userId } = req.body;
     const adminId = req.user.id;
@@ -974,7 +1155,7 @@ router.post('/chats/create', authenticateToken, requireAdmin, async (req, res) =
 });
 
 // Удаление всех бронирований (только для администратора)
-router.delete('/bookings/all', authenticateToken, requireAdmin, async (req, res) => {
+router.delete('/bookings/all', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     console.log('🗑️ Администратор запросил удаление всех бронирований');
     
@@ -1045,7 +1226,7 @@ router.delete('/bookings/all', authenticateToken, requireAdmin, async (req, res)
 });
 
 // Обновление статуса бронирования администратором
-router.patch('/bookings/:id/status', authenticateToken, requireAdmin, async (req, res) => {
+router.patch('/bookings/:id/status', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     const { updateBookingStatus } = require('../controllers/bookingController');
     await updateBookingStatus(req, res);
@@ -1058,7 +1239,7 @@ router.patch('/bookings/:id/status', authenticateToken, requireAdmin, async (req
 // ==================== УПРАВЛЕНИЕ ОТЗЫВАМИ ====================
 
 // Получение всех отзывов для администратора
-router.get('/reviews', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/reviews', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     const { page = 1, limit = 20, search = '', status = '', rating = '' } = req.query;
     const offset = (page - 1) * limit;
@@ -1105,7 +1286,7 @@ router.get('/reviews', authenticateToken, requireAdmin, async (req, res) => {
         reviewed.email as reviewed_email,
         reviewed.role as reviewed_role,
         b.status as booking_status
-      FROM reviews_new r
+      FROM reviews r
       JOIN bookings b ON r.booking_id = b.id
       JOIN products p ON b.product_id = p.id
       JOIN users reviewer ON r.reviewer_id = reviewer.id
@@ -1118,7 +1299,7 @@ router.get('/reviews', authenticateToken, requireAdmin, async (req, res) => {
     // Получаем общее количество отзывов
     const countResult = await query(`
       SELECT COUNT(*) as total
-      FROM reviews_new r
+      FROM reviews r
       JOIN bookings b ON r.booking_id = b.id
       JOIN products p ON b.product_id = p.id
       JOIN users reviewer ON r.reviewer_id = reviewer.id
@@ -1143,7 +1324,7 @@ router.get('/reviews', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 // Получение конкретного отзыва
-router.get('/reviews/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.get('/reviews/:id', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     const { id } = req.params;
 
@@ -1160,7 +1341,7 @@ router.get('/reviews/:id', authenticateToken, requireAdmin, async (req, res) => 
         reviewed.email as reviewed_email,
         reviewed.role as reviewed_role,
         b.status as booking_status
-      FROM reviews_new r
+      FROM reviews r
       JOIN bookings b ON r.booking_id = b.id
       JOIN products p ON b.product_id = p.id
       JOIN users reviewer ON r.reviewer_id = reviewer.id
@@ -1183,20 +1364,20 @@ router.get('/reviews/:id', authenticateToken, requireAdmin, async (req, res) => 
 });
 
 // Обновление отзыва администратором
-router.put('/reviews/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.put('/reviews/:id', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     const { rating, punctuality_rating, quality_rating, comment, status } = req.body;
 
     // Проверяем существование отзыва
-    const existingReview = await query('SELECT * FROM reviews_new WHERE id = $1', [id]);
+    const existingReview = await query('SELECT * FROM reviews WHERE id = $1', [id]);
     if (existingReview.rows.length === 0) {
       return res.status(404).json({ success: false, error: 'Отзыв не найден' });
     }
 
     // Обновляем отзыв
     const updateResult = await query(`
-      UPDATE reviews_new 
+      UPDATE reviews 
       SET 
         rating = COALESCE($1, rating),
         punctuality_rating = COALESCE($2, punctuality_rating),
@@ -1229,18 +1410,18 @@ router.put('/reviews/:id', authenticateToken, requireAdmin, async (req, res) => 
 });
 
 // Удаление отзыва администратором
-router.delete('/reviews/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.delete('/reviews/:id', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     const { id } = req.params;
 
     // Проверяем существование отзыва
-    const existingReview = await query('SELECT * FROM reviews_new WHERE id = $1', [id]);
+    const existingReview = await query('SELECT * FROM reviews WHERE id = $1', [id]);
     if (existingReview.rows.length === 0) {
       return res.status(404).json({ success: false, error: 'Отзыв не найден' });
     }
 
     // Удаляем отзыв
-    await query('DELETE FROM reviews_new WHERE id = $1', [id]);
+    await query('DELETE FROM reviews WHERE id = $1', [id]);
 
     // Логируем действие администратора
     await query(`
@@ -1261,20 +1442,20 @@ router.delete('/reviews/:id', authenticateToken, requireAdmin, async (req, res) 
 });
 
 // Модерация отзыва (изменение статуса)
-router.patch('/reviews/:id/moderate', authenticateToken, requireAdmin, async (req, res) => {
+router.patch('/reviews/:id/moderate', authenticateToken, adminAuth.isAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     const { status, reason } = req.body;
 
     // Проверяем существование отзыва
-    const existingReview = await query('SELECT * FROM reviews_new WHERE id = $1', [id]);
+    const existingReview = await query('SELECT * FROM reviews WHERE id = $1', [id]);
     if (existingReview.rows.length === 0) {
       return res.status(404).json({ success: false, error: 'Отзыв не найден' });
     }
 
     // Обновляем статус отзыва
     const updateResult = await query(`
-      UPDATE reviews_new 
+      UPDATE reviews 
       SET 
         status = $1,
         updated_at = NOW()
@@ -1302,5 +1483,9 @@ router.patch('/reviews/:id/moderate', authenticateToken, requireAdmin, async (re
     res.status(500).json({ success: false, error: 'Ошибка модерации отзыва' });
   }
 });
+
+// Подключаем маршруты верификации магазинов
+const verificationRoutes = require('./admin/verification');
+router.use('/verification', verificationRoutes);
 
 module.exports = router; 

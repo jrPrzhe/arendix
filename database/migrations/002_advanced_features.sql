@@ -341,7 +341,7 @@ CREATE TRIGGER update_promo_usage_count_trigger AFTER INSERT ON promo_code_usage
 
 -- Вставка базовых настроек платформы
 INSERT INTO platform_settings (setting_key, setting_value, setting_type, description, is_public) VALUES
-('platform_name', 'Arenda Platform', 'string', 'Название платформы', TRUE),
+('platform_name', 'Arendix Platform', 'string', 'Название платформы', TRUE),
 ('service_fee_percentage', '10', 'number', 'Процент комиссии платформы', FALSE),
 ('max_booking_days', '30', 'number', 'Максимальное количество дней аренды', TRUE),
 ('min_booking_days', '1', 'number', 'Минимальное количество дней аренды', TRUE),

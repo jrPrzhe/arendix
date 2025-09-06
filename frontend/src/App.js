@@ -1,11 +1,12 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from 'react-query';
 import styled from 'styled-components';
 
 // Контексты
 import { AuthProvider } from './utils/authContext';
 import { CartProvider } from './utils/cartContext';
+import { CityProvider } from './utils/cityContext';
 import { ThemeProvider } from './utils/themeContext';
 
 // Стили
@@ -23,6 +24,9 @@ import ClientDashboard from './pages/ClientDashboard';
 import SellerDashboard from './pages/SellerDashboard';
 import SellerSettingsPage from './pages/SellerSettingsPage';
 import AdminDashboard from './pages/AdminDashboard';
+import EmailCampaignsPage from './pages/admin/EmailCampaignsPage';
+import TelegramCampaignsPage from './pages/admin/TelegramCampaignsPage';
+import NewsManagement from './components/admin/NewsManagement';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
@@ -31,6 +35,11 @@ import EmailVerificationPage from './pages/EmailVerificationPage';
 import PDFTestPage from './pages/PDFTestPage';
 import CategoriesPage from './pages/CategoriesPage';
 import AboutPage from './pages/AboutPage';
+import SearchPage from './pages/SearchPage';
+import SellersPage from './pages/SellersPage';
+import PromotionPage from './pages/PromotionPage';
+import NewsPage from './pages/NewsPage';
+import NewsDetailPage from './pages/NewsDetailPage';
 
 // Компоненты
 import Header from './components/Header';
@@ -67,25 +76,43 @@ const MainContent = styled.main`
   background-color: var(--bg-primary);
 `;
 
+// Компонент для условного отображения Footer
+const ConditionalFooter = () => {
+  const location = useLocation();
+  const hideFooterRoutes = ['/chat'];
+  
+  if (hideFooterRoutes.includes(location.pathname)) {
+    return null;
+  }
+  
+  return <Footer />;
+};
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <AuthProvider>
           <CartProvider>
-            <GlobalStyle />
-            <Router>
-              <AppContainer>
-                <Header />
-                <MainContent>
+            <CityProvider>
+              <GlobalStyle />
+              <Router>
+                <AppContainer>
+                  <Header />
+                  <MainContent>
                 <Routes>
                 {/* Публичные маршруты */}
                 <Route path="/" element={<HomePage />} />
                 <Route path="/about" element={<AboutPage />} />
+                <Route path="/sellers" element={<SellersPage />} />
                 <Route path="/categories" element={<CategoriesPage />} />
                 <Route path="/categories/:categoryId" element={<CategoriesPage />} />
+                <Route path="/search" element={<SearchPage />} />
                 <Route path="/product/:id" element={<ProductPage />} />
-                <Route path="/cart" element={<CartPage />} />
+                <Route path="/promotion/:id" element={<PromotionPage />} />
+                <Route path="/news" element={<NewsPage />} />
+                <Route path="/news/:slug" element={<NewsDetailPage />} />
+                {/* <Route path="/cart" element={<CartPage />} /> - Корзина скрыта */}
                 <Route path="/seller/:sellerId" element={<SellerStorePage />} />
                 <Route path="/favorites" element={<FavoritesPage />} />
                 <Route path="/notifications" element={<NotificationsPage />} />
@@ -190,11 +217,32 @@ function App() {
                     <AdminDashboard />
                   </ProtectedRoute>
                 } />
+                <Route path="/admin/email-campaigns" element={
+                  <ProtectedRoute roles={['admin']}>
+                    <EmailCampaignsPage />
+                  </ProtectedRoute>
+                } />
+                <Route path="/admin/telegram-campaigns" element={
+                  <ProtectedRoute roles={['admin']}>
+                    <TelegramCampaignsPage />
+                  </ProtectedRoute>
+                } />
+                <Route path="/admin/news" element={
+                  <ProtectedRoute roles={['admin']}>
+                    <NewsManagement />
+                  </ProtectedRoute>
+                } />
+                <Route path="/admin/news/create" element={
+                  <ProtectedRoute roles={['admin']}>
+                    <NewsManagement />
+                  </ProtectedRoute>
+                } />
               </Routes>
             </MainContent>
-            <Footer />
+            <ConditionalFooter />
           </AppContainer>
         </Router>
+        </CityProvider>
         </CartProvider>
       </AuthProvider>
         </ThemeProvider>

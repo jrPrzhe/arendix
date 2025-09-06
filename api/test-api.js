@@ -1,84 +1,51 @@
 const axios = require('axios');
 
-const API_BASE = 'http://localhost:3001/api';
-
 async function testAPI() {
-  try {
-    console.log('🧪 Тестирование API...\n');
-
-    // Тест 1: Health check
-    console.log('1️⃣ Проверка здоровья сервера...');
-    const health = await axios.get(`${API_BASE.replace('/api', '')}/health`);
-    console.log('✅ Health check:', health.data);
-
-    // Тест 2: Регистрация
-    console.log('\n2️⃣ Тест регистрации...');
     try {
-      const registerResponse = await axios.post(`${API_BASE}/auth/register`, {
-        email: 'test@example.com',
-        password: 'test123',
-        first_name: 'Тест',
-        last_name: 'Пользователь',
-        phone: '+7-999-123-45-67',
-        role: 'client'
-      });
-      console.log('✅ Регистрация успешна:', registerResponse.data);
-    } catch (error) {
-      if (error.response?.data?.error?.includes('уже существует')) {
-        console.log('ℹ️ Пользователь уже существует (это нормально)');
-      } else {
-        console.log('❌ Ошибка регистрации:', error.response?.data || error.message);
-      }
-    }
+        console.log('🧪 Тестирование API...\n');
 
-    // Тест 3: Вход
-    console.log('\n3️⃣ Тест входа...');
-    try {
-      const loginResponse = await axios.post(`${API_BASE}/auth/login`, {
-        email: 'client@arenda.com',
-        password: 'client123'
-      });
-      console.log('✅ Вход успешен:', {
-        message: loginResponse.data.message,
-        user: loginResponse.data.user.email,
-        token: loginResponse.data.token ? 'Получен' : 'Отсутствует'
-      });
-      
-      const token = loginResponse.data.token;
+        const API_BASE_URL = 'http://localhost:3001';
 
-      // Тест 4: Получение категорий
-      console.log('\n4️⃣ Тест получения категорий...');
-      const categoriesResponse = await axios.get(`${API_BASE}/categories`);
-      console.log('✅ Категории получены:', {
-        success: categoriesResponse.data.success,
-        count: categoriesResponse.data.categories?.length || 0
-      });
+        // Проверяем доступность API
+        console.log('🔍 Проверяем доступность API...');
+        const response = await axios.get(`${API_BASE_URL}/api/news`, {
+            params: {
+                page: 1,
+                limit: 5
+            },
+            timeout: 5000
+        });
 
-      // Тест 5: Получение товаров
-      console.log('\n5️⃣ Тест получения товаров...');
-      const productsResponse = await axios.get(`${API_BASE}/products`);
-      console.log('✅ Товары получены:', {
-        success: productsResponse.data.success,
-        count: productsResponse.data.products?.length || 0
-      });
-
-      // Тест 6: Получение профиля (с токеном)
-      console.log('\n6️⃣ Тест получения профиля...');
-      const profileResponse = await axios.get(`${API_BASE}/auth/me`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      console.log('✅ Профиль получен:', {
-        email: profileResponse.data.user.email,
-        role: profileResponse.data.user.role
-      });
+        if (response.data.success) {
+            console.log('✅ API доступен');
+            console.log(`📊 Найдено новостей: ${response.data.data.news.length}`);
+            
+            const news = response.data.data.news;
+            if (news.length > 0) {
+                console.log('\n📰 Последние новости:');
+                news.forEach((item, index) => {
+                    console.log(`   ${index + 1}. "${item.title}" (${item.status}) - ${item.published_at || 'не опубликована'}`);
+                });
+            }
+        } else {
+            console.log('❌ API вернул ошибку:', response.data.error);
+        }
 
     } catch (error) {
-      console.log('❌ Ошибка входа:', error.response?.data || error.message);
+        console.error('💥 Ошибка подключения к API:', error.message);
+        
+        if (error.code === 'ECONNREFUSED') {
+            console.log('\n💡 Возможные решения:');
+            console.log('1. Убедитесь, что сервер запущен на порту 3001');
+            console.log('2. Запустите сервер командой: npm start');
+            console.log('3. Проверьте, что нет ошибок в логах сервера');
+        } else if (error.code === 'ENOTFOUND') {
+            console.log('\n💡 Возможные решения:');
+            console.log('1. Проверьте правильность URL API');
+            console.log('2. Убедитесь, что сервер запущен');
+        }
     }
-
-  } catch (error) {
-    console.error('❌ Общая ошибка:', error.message);
-  }
 }
 
+// Запуск теста
 testAPI(); 

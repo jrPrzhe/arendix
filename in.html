@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Жизненный цикл заказа</title>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #111827;
+            color: #e5e7eb;
+            min-height: 100vh;
+            padding: 24px;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background-color: #1f2937;
+            border-radius: 12px;
+            padding: 24px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        }
+
+        .header {
+            margin-bottom: 24px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid #374151;
+        }
+
+        .header h1 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 8px;
+        }
+
+        .header p {
+            font-size: 0.875rem;
+            color: #9ca3af;
+        }
+
+        .timeline {
+            position: relative;
+            padding-left: 30px;
+            margin: 24px 0;
+        }
+
+        .timeline::before {
+            content: '';
+            position: absolute;
+            left: 12px;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: linear-gradient(180deg, #10b981 0%, #3b82f6 25%, #6b7280 50%, #6b7280 100%);
+            border-radius: 2px;
+        }
+
+        .timeline-item {
+            position: relative;
+            padding: 16px 0;
+            opacity: 0.6;
+            transition: all 0.3s ease;
+        }
+
+        .timeline-item.active {
+            opacity: 1;
+        }
+
+        .timeline-item.completed {
+            opacity: 1;
+        }
+
+        .timeline-item::before {
+            content: '';
+            position: absolute;
+            left: -34px;
+            top: 12px;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            border: 2px solid #374151;
+            background: #374151;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1;
+        }
+
+        .timeline-item.completed::before {
+            background: #10b981;
+            border-color: #10b981;
+        }
+
+        .timeline-item-icon {
+            color: #9ca3af;
+            opacity: 0.8;
+            transition: all 0.3s ease;
+        }
+
+        .timeline-item.completed .timeline-item-icon {
+            color: #ffffff;
+            opacity: 1;
+        }
+
+        .timeline-content {
+            padding-left: 8px;
+        }
+
+        .timeline-title {
+            font-weight: 600;
+            margin-bottom: 4px;
+            color: #d1d5db;
+            transition: all 0.3s ease;
+        }
+
+        .timeline-item.completed .timeline-title {
+            color: #10b981;
+        }
+
+        .timeline-description {
+            font-size: 0.875rem;
+            color: #9ca3af;
+            line-height: 1.4;
+            margin-bottom: 12px;
+        }
+
+        .timeline-date {
+            font-size: 0.75rem;
+            color: #9ca3af;
+            margin-left: 8px;
+        }
+
+        .timeline-actions {
+            margin-top: 12px;
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .action-btn {
+            padding: 6px 12px;
+            border: none;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .action-btn.primary {
+            background: #3b82f6;
+            color: white;
+        }
+
+        .action-btn.primary:hover {
+            background: #2563eb;
+        }
+
+        .action-btn.secondary {
+            background: #6b7280;
+            color: white;
+        }
+
+        .action-btn.secondary:hover {
+            background: #4b5563;
+        }
+
+        .action-btn.success {
+            background: #10b981;
+            color: white;
+        }
+
+        .action-btn.success:hover {
+            background: #059669;
+        }
+
+        .action-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .progress-info {
+            margin-top: 24px;
+            padding: 16px;
+            background: #1f2937;
+            border: 1px solid #374151;
+            border-radius: 8px;
+        }
+
+        .progress-label {
+            font-size: 0.875rem;
+            color: #9ca3af;
+            margin-bottom: 4px;
+        }
+
+        .progress-value {
+            font-weight: 600;
+            font-size: 1rem;
+            color: #10b981;
+        }
+
+        .arrow {
+            position: absolute;
+            left: 12px;
+            width: 20px;
+            height: 2px;
+            background: transparent;
+            border: 1px dashed #6b7280;
+            opacity: 0;
+            transform: scaleX(0);
+            transform-origin: left;
+            transition: all 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+            z-index: 1;
+        }
+
+        .arrow.active {
+            opacity: 1;
+            transform: scaleX(1);
+        }
+
+        .dot {
+            position: absolute;
+            width: 6px;
+            height: 6px;
+            background: #6b7280;
+            border-radius: 50%;
+            left: 0;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            opacity: 0;
+            z-index: 2;
+        }
+
+        .pulse-animation {
+            animation: pulse 0.6s ease-in-out;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.2); }
+            100% { transform: scale(1); }
+        }
+
+        @keyframes dot-move {
+            0% { left: 0; opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { left: 100%; opacity: 0; }
+        }
+
+        .dot-animation {
+            position: absolute;
+            left: 12px;
+            width: 100%;
+            height: 1px;
+            overflow: hidden;
+            pointer-events: none;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .status-pending {
+            background: #fbbf24;
+            color: #92400e;
+        }
+
+        .status-confirmed {
+            background: #10b981;
+            color: #064e3b;
+        }
+
+        .status-completed {
+            background: #6b7280;
+            color: #374151;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Жизненный цикл заказа</h1>
+            <p>Аренда в процессе</p>
+        </div>
+
+        <div class="timeline">
+            <!-- Step 1: Черновик -->
+            <div class="timeline-item" id="step1">
+                <div class="timeline-item-icon">
+                    <i data-lucide="file-text"></i>
+                </div>
+                <div class="timeline-content">
+                    <div class="flex justify-between">
+                        <h3 class="timeline-title">Черновик</h3>
+                        <span class="timeline-date">21.08</span>
+                    </div>
+                    <p class="timeline-description">Заказ создан, но не отправлен продавцу</p>
+                    <div class="timeline-actions">
+                        <button class="action-btn secondary" disabled>
+                            <i data-lucide="check"></i>
+                            Завершено
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Arrow 1 -->
+            <div class="arrow" id="arrow1"></div>
+
+            <!-- Step 2: Ожидает подтверждения -->
+            <div class="timeline-item" id="step2">
+                <div class="timeline-item-icon">
+                    <i data-lucide="clock"></i>
+                </div>
+                <div class="timeline-content">
+                    <h3 class="timeline-title">Ожидает подтверждения</h3>
+                    <p class="timeline-description">Продавец должен подтвердить или отклонить заказ</p>
+                    <div class="timeline-actions">
+                        <button class="action-btn secondary" disabled>
+                            <i data-lucide="check"></i>
+                            Завершено
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Arrow 2 -->
+            <div class="arrow" id="arrow2"></div>
+
+            <!-- Step 3: Подтвержден -->
+            <div class="timeline-item" id="step3">
+                <div class="timeline-item-icon">
+                    <i data-lucide="check-circle"></i>
+                </div>
+                <div class="timeline-content">
+                    <h3 class="timeline-title">Подтвержден</h3>
+                    <p class="timeline-description">Продавец согласился, готовит товар к передаче</p>
+                    <div class="timeline-actions">
+                        <button class="action-btn secondary" disabled>
+                            <i data-lucide="check"></i>
+                            Завершено
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Arrow 3 -->
+            <div class="arrow" id="arrow3"></div>
+
+            <!-- Step 4: Готов к передаче -->
+            <div class="timeline-item" id="step4">
+                <div class="timeline-item-icon">
+                    <i data-lucide="package"></i>
+                </div>
+                <div class="timeline-content">
+                    <h3 class="timeline-title">Готов к передаче</h3>
+                    <p class="timeline-description">Продавец готов передать товар, клиент может забрать</p>
+                    <div class="timeline-actions">
+                        <button class="action-btn secondary" disabled>
+                            <i data-lucide="check"></i>
+                            Завершено
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Arrow 4 -->
+            <div class="arrow" id="arrow4"></div>
+
+            <!-- Step 5: В аренде -->
+            <div class="timeline-item" id="step5">
+                <div class="timeline-item-icon">
+                    <i data-lucide="rocket"></i>
+                </div>
+                <div class="timeline-content">
+                    <h3 class="timeline-title">В аренде</h3>
+                    <p class="timeline-description">Товар у клиента, аренда активна</p>
+                    <div class="timeline-actions">
+                        <button class="action-btn secondary" disabled>
+                            <i data-lucide="check"></i>
+                            Завершено
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Arrow 5 -->
+            <div class="arrow" id="arrow5"></div>
+
+            <!-- Step 6: Завершено -->
+            <div class="timeline-item" id="step6">
+                <div class="timeline-item-icon">
+                    <i data-lucide="check-square"></i>
+                </div>
+                <div class="timeline-content">
+                    <h3 class="timeline-title">Завершено</h3>
+                    <p class="timeline-description">Товар возвращен, аренда завершена</p>
+                    <div class="timeline-actions">
+                        <button class="action-btn success">
+                            <i data-lucide="download"></i>
+                            Скачать отчет
+                        </button>
+                        <button class="action-btn primary">
+                            <i data-lucide="star"></i>
+                            Оставить отзыв
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="progress-info">
+            <div class="progress-label">Текущий статус:</div>
+            <div class="progress-value" id="currentStatus">Завершено</div>
+            <div style="margin-top: 8px;">
+                <span class="status-badge status-completed">Завершено</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // Инициализация Lucide иконок
+            lucide.createIcons();
+
+            // Настройка текущего шага (Завершено - шаг 6)
+            const currentStep = 6;
+
+            // Функция для обновления статуса
+            function updateStatus() {
+                // Сбрасываем все стили
+                document.querySelectorAll('.timeline-item').forEach(item => {
+                    item.classList.remove('active', 'completed');
+                });
+                document.querySelectorAll('.arrow').forEach(arrow => {
+                    arrow.classList.remove('active');
+                });
+
+                // Устанавливаем статусы для каждого шага
+                for (let i = 1; i <= 6; i++) {
+                    const step = document.getElementById(`step${i}`);
+                    const arrow = document.getElementById(`arrow${i}`);
+
+                    if (i <= currentStep) {
+                        // Пройденные шаги (включая текущий)
+                        step.classList.add('completed');
+                        if (arrow) {
+                            arrow.classList.add('active');
+                        }
+                    }
+                    // Будущие шаги остаются неактивными (синие)
+                }
+
+                // Обновляем текст текущего статуса
+                const statusText = document.getElementById('step' + currentStep).querySelector('.timeline-title').textContent;
+                document.getElementById('currentStatus').textContent = statusText;
+                
+                // Устанавливаем цвет текущего статуса
+                const currentStatusEl = document.getElementById('currentStatus');
+                if (currentStep === 6) {
+                    currentStatusEl.style.color = '#10b981'; // Зеленый для "Завершено"
+                } else {
+                    currentStatusEl.style.color = '#3b82f6'; // Синий для других активных статусов
+                }
+            }
+
+            // Запускаем обновление статуса
+            updateStatus();
+
+            // Анимация стрелок с задержкой
+            setTimeout(() => {
+                // Анимируем все стрелки по очереди
+                for (let i = 1; i <= 5; i++) {
+                    setTimeout(() => {
+                        const arrow = document.getElementById(`arrow${i}`);
+                        if (arrow) {
+                            arrow.classList.add('active');
+                        }
+                    }, i * 200);
+                }
+            }, 500);
+
+            // Обработчики для кнопок действий
+            document.querySelectorAll('.action-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    if (this.disabled) return;
+                    
+                    // Анимация нажатия
+                    this.style.transform = 'scale(0.95)';
+                    setTimeout(() => {
+                        this.style.transform = 'scale(1)';
+                    }, 150);
+
+                    // Обработка действий
+                    if (this.textContent.includes('Скачать отчет')) {
+                        console.log('Скачивание отчета...');
+                        // Здесь логика скачивания отчета
+                    } else if (this.textContent.includes('Оставить отзыв')) {
+                        console.log('Открытие формы отзыва...');
+                        // Здесь логика открытия формы отзыва
+                    }
+                });
+            });
+
+            // Добавляем hover эффекты для кнопок
+            document.querySelectorAll('.action-btn:not(:disabled)').forEach(btn => {
+                btn.addEventListener('mouseenter', function() {
+                    this.style.transform = 'translateY(-1px)';
+                });
+                
+                btn.addEventListener('mouseleave', function() {
+                    this.style.transform = 'translateY(0)';
+                });
+            });
+        });
+    </script>
+</body>
+</html>

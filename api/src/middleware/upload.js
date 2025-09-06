@@ -51,6 +51,8 @@ if (isCloudinaryConfigured) {
         uploadPath = path.join(uploadDir, 'banners');
       } else if (req.baseUrl && req.baseUrl.includes('seller')) {
         uploadPath = path.join(uploadDir, 'products');
+      } else if (req.baseUrl && req.baseUrl.includes('news')) {
+        uploadPath = path.join(uploadDir, 'news');
       }
       
       // Создаем папку если не существует

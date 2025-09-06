@@ -1,7 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import styled from 'styled-components';
+import styled, { css, keyframes } from 'styled-components';
 import { FaBell, FaTimes, FaExclamationTriangle } from 'react-icons/fa';
 import { reviewsAPI } from '../utils/api';
+
+const slideIn = keyframes`
+  from {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+`;
 
 const NotificationContainer = styled.div`
   position: fixed;
@@ -18,18 +29,9 @@ const NotificationCard = styled.div`
   padding: 1rem;
   margin-bottom: 1rem;
   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-  animation: slideIn 0.3s ease-out;
+  animation: ${css`${slideIn} 0.3s ease-out`};
   
-  @keyframes slideIn {
-    from {
-      opacity: 0;
-      transform: translateX(100%);
-    }
-    to {
-      opacity: 1;
-      transform: translateX(0);
-    }
-  }
+
 `;
 
 const NotificationHeader = styled.div`

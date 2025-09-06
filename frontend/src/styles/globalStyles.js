@@ -1,7 +1,80 @@
 import { createGlobalStyle } from 'styled-components';
 
 export const GlobalStyle = createGlobalStyle`
+  /* Предотвращение мерцания при загрузке */
+  html {
+    background-color: #1a1a1a;
+  }
+
+  body[data-theme="dark"] {
+    background-color: #1a1a1a !important;
+    color: #ffffff !important;
+  }
+
+  #root {
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    min-height: 100vh;
+  }
+
+  /* Предотвращение мерцания при загрузке */
+  #root:empty {
+    background-color: #1a1a1a;
+  }
+
+  /* Темная тема по умолчанию */
   :root {
+    /* Темная тема */
+    --bg-primary: #1a1a1a;
+    --bg-primary-rgb: 26, 26, 26;
+    --bg-secondary: #2d2d2d;
+    --bg-secondary-rgb: 45, 45, 45;
+    --bg-tertiary: #404040;
+    --bg-tertiary-rgb: 64, 64, 64;
+    --bg-card: #2d2d2d;
+    --bg-card-rgb: 45, 45, 45;
+    --bg-overlay: rgba(0, 0, 0, 0.7);
+    
+    --text-primary: #ffffff;
+    --text-primary-rgb: 255, 255, 255;
+    --text-secondary: #b3b3b3;
+    --text-secondary-rgb: 179, 179, 179;
+    --text-muted: #808080;
+    --text-muted-rgb: 128, 128, 128;
+    --text-inverse: #1a1a1a;
+    --text-inverse-rgb: 26, 26, 26;
+    
+    --border-primary: #404040;
+    --border-primary-rgb: 64, 64, 64;
+    --border-secondary: #4d4d4d;
+    --border-secondary-rgb: 77, 77, 77;
+    --border-accent: #4d9fff;
+    --border-accent-rgb: 77, 159, 255;
+    
+    --accent-primary: #4d9fff;
+    --accent-primary-rgb: 77, 159, 255;
+    --accent-secondary: #a855f7;
+    --accent-secondary-rgb: 168, 85, 247;
+    --accent-success: #22c55e;
+    --accent-success-rgb: 34, 197, 94;
+    --accent-warning: #eab308;
+    --accent-warning-rgb: 234, 179, 8;
+    --accent-danger: #ef4444;
+    --accent-danger-rgb: 239, 68, 68;
+    --accent-info: #06b6d4;
+    --accent-info-rgb: 6, 182, 212;
+    
+    --shadow-sm: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.3);
+    --shadow-md: 0 0.5rem 1rem rgba(0, 0, 0, 0.4);
+    --shadow-lg: 0 1rem 3rem rgba(0, 0, 0, 0.5);
+    
+    --radius-sm: 0.25rem;
+    --radius-md: 0.375rem;
+    --radius-lg: 0.5rem;
+    --radius-xl: 0.75rem;
+  }
+
+  [data-theme="light"] {
     /* Светлая тема */
     --bg-primary: #ffffff;
     --bg-primary-rgb: 255, 255, 255;
@@ -45,11 +118,6 @@ export const GlobalStyle = createGlobalStyle`
     --shadow-sm: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
     --shadow-md: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
     --shadow-lg: 0 1rem 3rem rgba(0, 0, 0, 0.175);
-    
-    --radius-sm: 0.25rem;
-    --radius-md: 0.375rem;
-    --radius-lg: 0.5rem;
-    --radius-xl: 0.75rem;
   }
 
   [data-theme="dark"] {
@@ -96,6 +164,21 @@ export const GlobalStyle = createGlobalStyle`
     --shadow-sm: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.3);
     --shadow-md: 0 0.5rem 1rem rgba(0, 0, 0, 0.4);
     --shadow-lg: 0 1rem 3rem rgba(0, 0, 0, 0.5);
+  }
+
+  /* Дополнительные стили для модального окна деталей бронирования */
+  .modal-overlay {
+    transition: opacity 0.3s ease, visibility 0.3s ease;
+  }
+
+  .modal-overlay.show {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  .modal-overlay.hide {
+    opacity: 0;
+    visibility: hidden;
   }
 
   /* Темная тема для модального окна */
@@ -222,5 +305,18 @@ export const GlobalStyle = createGlobalStyle`
 
   ::-webkit-scrollbar-thumb:hover {
     background: var(--text-secondary);
+  }
+
+  /* Дополнительные стили для темной темы */
+  body[data-theme="dark"] ::-webkit-scrollbar-track {
+    background: #2d2d2d;
+  }
+
+  body[data-theme="dark"] ::-webkit-scrollbar-thumb {
+    background: #404040;
+  }
+
+  body[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
+    background: #b3b3b3;
   }
 `;

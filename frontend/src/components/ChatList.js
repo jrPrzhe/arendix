@@ -7,9 +7,9 @@ import { useNavigate } from 'react-router-dom';
 import { FaStar, FaMapMarkerAlt, FaPhone, FaEnvelope, FaTimes, FaStore, FaSearch, FaCircle } from 'react-icons/fa';
 
 const ChatListContainer = styled.div`
-  background: #1C1E21;
+  background: var(--bg-card);
   border-radius: 0;
-  box-shadow: none;
+  box-shadow: 2px 0 8px rgba(0, 0, 0, 0.1);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -20,16 +20,16 @@ const ChatListContainer = styled.div`
 `;
 
 const ChatListHeader = styled.div`
-  padding: 15px 20px;
-  border-bottom: 1px solid #2A2C31;
-  background: #1C1E21;
+  padding: 1.5rem 2rem;
+  border-bottom: 1px solid var(--border-primary);
+  background: var(--bg-card);
   flex-shrink: 0;
 `;
 
 const HeaderTitle = styled.h2`
-  margin: 0 0 12px 0;
-  color: #FFFFFF;
-  font-size: 1.25rem;
+  margin: 0 0 1rem 0;
+  color: var(--text-primary);
+  font-size: 1.5rem;
   font-weight: 700;
 `;
 
@@ -40,39 +40,44 @@ const SearchContainer = styled.div`
 
 const SearchInput = styled.input`
   width: 100%;
-  padding: 10px 14px 10px 36px;
-  border: 1px solid #2A2C31;
+  padding: 1rem 1rem 1rem 3rem;
+  border: 1px solid var(--border-primary);
   border-radius: 8px;
-  font-size: 14px;
-  background: #2A2C31;
-  color: #FFFFFF;
+  font-size: 1rem;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
   font-family: inherit;
   transition: all 0.2s ease;
 
   &:focus {
     outline: none;
-    border-color: #0088CC;
-    background: #2A2C31;
+    border-color: var(--accent-warning);
+    background: var(--bg-secondary);
   }
 
   &::placeholder {
-    color: #B0B6BB;
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+
+  &:hover {
+    border-color: var(--accent-warning);
   }
 `;
 
 const SearchIcon = styled.div`
   position: absolute;
-  left: 10px;
+  left: 1rem;
   top: 50%;
   transform: translateY(-50%);
-  color: #B0B6BB;
-  font-size: 14px;
+  color: var(--text-muted);
+  font-size: 1.1rem;
 `;
 
 const ChatListContent = styled.div`
   flex: 1;
   overflow-y: auto;
-  max-height: calc(100% - 120px);
+  max-height: calc(100% - 140px);
   margin: 0;
   padding: 0;
   
@@ -82,37 +87,37 @@ const ChatListContent = styled.div`
   }
   
   &::-webkit-scrollbar-track {
-    background: #1C1E21;
+    background: var(--bg-secondary);
   }
   
   &::-webkit-scrollbar-thumb {
-    background: #2A2C31;
+    background: var(--border-primary);
     border-radius: 3px;
   }
   
   &::-webkit-scrollbar-thumb:hover {
-    background: #3A3C41;
+    background: var(--accent-warning);
   }
 `;
 
 const ChatItem = styled.div`
-  padding: 12px 20px;
-  border-bottom: 1px solid #2A2C31;
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid var(--border-primary);
   cursor: pointer;
   transition: all 0.2s ease;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 1rem;
   position: relative;
-  background: ${props => props.isActive ? '#2A2C31' : 'transparent'};
-  border-left: ${props => props.isActive ? '3px solid #0088CC' : '3px solid transparent'};
+  background: ${props => props.isActive ? 'var(--bg-secondary)' : 'transparent'};
+  border-left: ${props => props.isActive ? '3px solid var(--accent-warning)' : '3px solid transparent'};
 
   &:hover {
-    background: #2A2C31;
+    background: var(--bg-secondary);
   }
 
   &:active {
-    background: #3A3C41;
+    background: var(--bg-tertiary);
   }
 `;
 
@@ -122,17 +127,17 @@ const AvatarContainer = styled.div`
 `;
 
 const Avatar = styled.div`
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
-  background: ${props => props.avatarUrl ? `url(${props.avatarUrl}) center/cover` : 'linear-gradient(135deg, #0088CC, #00A2FF)'};
+  background: ${props => props.avatarUrl ? `url(${props.avatarUrl}) center/cover` : 'var(--accent-warning)'};
   display: flex;
   align-items: center;
   justify-content: center;
   color: white;
-  font-weight: 600;
-  font-size: 14px;
-  border: 2px solid #2A2C31;
+  font-weight: 700;
+  font-size: 1.1rem;
+  border: 2px solid var(--border-primary);
   transition: all 0.2s ease;
   
   &:hover {
@@ -144,10 +149,10 @@ const OnlineIndicator = styled.div`
   position: absolute;
   bottom: 2px;
   right: 2px;
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   background: #00D4AA;
-  border: 2px solid #1C1E21;
+  border: 2px solid var(--bg-card);
   border-radius: 50%;
   display: ${props => props.isOnline ? 'block' : 'none'};
 `;
@@ -161,21 +166,22 @@ const ChatInfo = styled.div`
 `;
 
 const ChatName = styled.div`
-  color: #FFFFFF;
-  font-weight: 600;
-  font-size: 14px;
+  color: var(--text-primary);
+  font-weight: 700;
+  font-size: 1rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 `;
 
 const LastMessage = styled.div`
-  color: #B0B6BB;
-  font-size: 13px;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 200px;
+  max-width: 220px;
+  font-weight: 500;
 `;
 
 const ChatMeta = styled.div`
@@ -187,22 +193,22 @@ const ChatMeta = styled.div`
 `;
 
 const MessageTime = styled.div`
-  color: #B0B6BB;
-  font-size: 12px;
-  font-weight: 500;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
 `;
 
 const UnreadBadge = styled.div`
-  background: #0088CC;
+  background: var(--accent-warning);
   color: white;
   border-radius: 50%;
-  min-width: 18px;
-  height: 18px;
+  min-width: 20px;
+  height: 20px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 0.75rem;
+  font-weight: 700;
   padding: 0 6px;
 `;
 
@@ -497,50 +503,69 @@ const ChatList = ({ chats = [], onChatSelect, selectedChatId, onRefresh }) => {
     setSellerError(null);
     
     try {
-      // Try to get seller ID from the chat data
-      const sellerId = chat.seller_id || chat.seller_email;
+      // Get the seller ID from chat data - this should be the other_user_id for clients
+      const sellerId = chat.other_user_id;
       
-      if (sellerId && sellerId !== 'mock-seller-id') {
+      console.log('🔍 Загрузка данных продавца с ID:', sellerId);
+      console.log('📋 Данные чата:', chat);
+      
+      if (sellerId) {
         const response = await sellersAPI.getSeller(sellerId);
+        console.log('📋 Ответ API продавца:', response.data);
+        
         if (response.data.success) {
-          setSellerData(response.data.seller);
+          const seller = response.data.seller;
+          // Маппинг полей API к полям UI
+          const mappedSellerData = {
+            id: seller.id,
+            name: seller.name,
+            store_name: seller.store_name,
+            first_name: seller.first_name,
+            last_name: seller.last_name,
+            email: seller.email || 'Не указан',
+            phone: seller.phone || 'Не указан',
+            location: seller.address || seller.city || 'Не указано',
+            rating: seller.rating || seller.avg_rating || 0,
+            totalReviews: seller.reviews_count || 0,
+            totalProducts: seller.products_count || 0,
+            totalOrders: seller.completed_orders || 0,
+            description: seller.description || 'Описание не указано',
+            avatar: seller.first_name ? seller.first_name.charAt(0) : 'П',
+            verified: seller.verified || false,
+            store_verified: seller.store_verified || false
+          };
+          
+          console.log('🔍 Исходные данные от API:', seller);
+          console.log('📋 Маппинг данных продавца:', mappedSellerData);
+          console.log('📊 Статистика: Products:', mappedSellerData.totalProducts, 'Orders:', mappedSellerData.totalOrders, 'Reviews:', mappedSellerData.totalReviews);
+          setSellerData(mappedSellerData);
         } else {
           throw new Error('Не удалось загрузить данные продавца');
         }
       } else {
-               // Fallback to mock data if seller ID is not available
-       setSellerData({
-         id: chat.seller_email || 'mock-seller-id', // Use email as ID for navigation
-         name: chat.first_name + ' ' + chat.last_name,
-         email: chat.seller_email || 'seller@example.com',
-         phone: '+7 (999) 123-45-67',
-         location: 'Москва, Россия',
-         rating: 4.8,
-         totalReviews: 127,
-         totalProducts: 45,
-         totalOrders: 892,
-         description: 'Профессиональный продавец декоративных элементов.',
-         avatar: chat.first_name ? chat.first_name.charAt(0) : 'П'
-       });
+        throw new Error('ID продавца не найден');
       }
     } catch (error) {
       console.error('Ошибка загрузки данных продавца:', error);
       setSellerError('Ошибка загрузки данных продавца');
       
-             // Fallback to mock data
-       setSellerData({
-         id: chat.seller_email || 'mock-seller-id', // Use email as ID for navigation
-         name: chat.first_name + ' ' + chat.last_name,
-         email: chat.seller_email || 'seller@example.com',
-         phone: '+7 (999) 123-45-67',
-         location: 'Москва, Россия',
-         rating: 4.8,
-         totalReviews: 127,
-         totalProducts: 45,
-         totalOrders: 892,
-         description: 'Профессиональный продавец декоративных элементов.',
-         avatar: chat.first_name ? chat.first_name.charAt(0) : 'П'
-       });
+      // Fallback to basic data from chat
+      setSellerData({
+        id: chat.other_user_id || 'unknown',
+        name: chat.store_name || `${chat.first_name} ${chat.last_name}`,
+        store_name: chat.store_name,
+        first_name: chat.first_name,
+        last_name: chat.last_name,
+        email: 'Не указан',
+        phone: 'Не указан',
+        location: 'Не указано',
+        rating: 0,
+        totalReviews: 0,
+        totalProducts: 0,
+        totalOrders: 0,
+        description: 'Информация о продавце временно недоступна.',
+        avatar: chat.first_name ? chat.first_name.charAt(0) : 'П'
+      });
     } finally {
       setSellerLoading(false);
     }
@@ -578,6 +603,7 @@ const ChatList = ({ chats = [], onChatSelect, selectedChatId, onRefresh }) => {
     return (
       chat.first_name?.toLowerCase().includes(searchLower) ||
       chat.last_name?.toLowerCase().includes(searchLower) ||
+      chat.store_name?.toLowerCase().includes(searchLower) ||
       chat.last_message?.toLowerCase().includes(searchLower)
     );
   });
@@ -671,7 +697,13 @@ const ChatList = ({ chats = [], onChatSelect, selectedChatId, onRefresh }) => {
             
             <ChatInfo>
               <ChatName>
-                {chat.first_name} {chat.last_name}
+                {user?.role === 'client' 
+                  ? (chat.store_name || `${chat.first_name} ${chat.last_name}`)
+                  : (chat.role === 'client' 
+                      ? `${chat.first_name} ${chat.last_name?.charAt(0)}***`
+                      : (chat.store_name || `${chat.first_name} ${chat.last_name}`)
+                    )
+                }
               </ChatName>
               
               <LastMessage>
@@ -716,11 +748,11 @@ const ChatList = ({ chats = [], onChatSelect, selectedChatId, onRefresh }) => {
                 </SellerRating>
                 <SellerStats>
                   <StatItem>
-                    <div className="number">{sellerData.totalProducts}</div>
+                    <div className="number">{Number(sellerData.totalProducts || 0)}</div>
                     <div className="label">Продуктов</div>
                   </StatItem>
                   <StatItem>
-                    <div className="number">{sellerData.totalOrders}</div>
+                    <div className="number">{Number(sellerData.totalOrders || 0)}</div>
                     <div className="label">Заказов</div>
                   </StatItem>
                 </SellerStats>

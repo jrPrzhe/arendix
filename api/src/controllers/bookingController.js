@@ -1,11 +1,47 @@
 const { query } = require('../config/database');
 const { createBookingStatusNotification } = require('../controllers/notificationController');
+const telegramNotificationService = require('../services/telegramNotificationService');
+
+// Функция для получения шаблона договора на основе типа доставки
+const getContractTemplate = async (deliveryType) => {
+  try {
+    console.log('📄 Получение шаблона договора для типа доставки:', deliveryType);
+    
+    const templateResult = await query(`
+      SELECT * FROM contract_templates 
+      WHERE template_type = $1 AND is_active = true 
+      ORDER BY is_default DESC, created_at DESC 
+      LIMIT 1
+    `, [deliveryType]);
+
+    if (templateResult.rows.length === 0) {
+      // Если нет специфического шаблона, ищем универсальный ('both')
+      const universalResult = await query(`
+        SELECT * FROM contract_templates 
+        WHERE template_type = 'both' AND is_active = true 
+        ORDER BY is_default DESC, created_at DESC 
+        LIMIT 1
+      `);
+      
+      if (universalResult.rows.length === 0) {
+        throw new Error(`Не найден активный шаблон договора для типа доставки: ${deliveryType}`);
+      }
+      
+      return universalResult.rows[0];
+    }
+
+    return templateResult.rows[0];
+  } catch (error) {
+    console.error('❌ Ошибка получения шаблона договора:', error);
+    throw error;
+  }
+};
 
 // Создание черновика бронирования
 const createDraft = async (req, res) => {
   try {
     console.log('🔍 Создание черновика бронирования...');
-    const { productId, startDate, endDate, quantity = 1, notes } = req.body;
+    const { productId, startDate, endDate, quantity = 1, notes, contractType = 'pickup', deliveryAddress } = req.body;
     const clientId = req.user.id;
 
     // Проверяем, что пользователь является клиентом
@@ -40,6 +76,50 @@ const createDraft = async (req, res) => {
         success: false,
         error: 'Нельзя забронировать собственный товар'
       });
+    }
+
+    // Проверяем тип договора
+    if (!['pickup', 'delivery'].includes(contractType)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Неверный тип договора. Допустимые значения: pickup, delivery'
+      });
+    }
+
+    // Проверяем, что адрес доставки указан при типе "delivery"
+    if (contractType === 'delivery' && !deliveryAddress) {
+      return res.status(400).json({
+        success: false,
+        error: 'При доставке необходимо указать адрес доставки'
+      });
+    }
+
+    // Проверяем, поддерживает ли товар выбранный тип доставки
+    console.log('🚚 Проверка типа доставки:', {
+      productDeliveryType: product.delivery_type,
+      requestedContractType: contractType,
+      productTitle: product.title
+    });
+
+    if (product.delivery_type === 'pickup' && contractType === 'delivery') {
+      console.log('❌ Товар поддерживает только самовывоз, но запрошена доставка');
+      return res.status(400).json({
+        success: false,
+        error: 'Данный товар доступен только для самовывоза'
+      });
+    }
+
+    if (product.delivery_type === 'delivery' && contractType === 'pickup') {
+      console.log('❌ Товар поддерживает только доставку, но запрошен самовывоз');
+      return res.status(400).json({
+        success: false,
+        error: 'Данный товар доступен только с доставкой'
+      });
+    }
+
+    // Если товар поддерживает оба типа (both), проверки не нужны
+    if (product.delivery_type === 'both') {
+      console.log('✅ Товар поддерживает оба типа доставки');
     }
 
     // Проверяем даты
@@ -106,23 +186,42 @@ const createDraft = async (req, res) => {
       });
     }
 
-    // Рассчитываем стоимость
+    // Рассчитываем количество дней аренды
     const days = Math.ceil((end - start) / (1000 * 60 * 60 * 24));
+    
+    // Проверяем минимальный срок аренды
+    if (product.min_rental_days && days < product.min_rental_days) {
+      return res.status(400).json({
+        success: false,
+        error: `Минимальный срок аренды для этого товара: ${product.min_rental_days} дней. Вы выбрали: ${days} дней.`
+      });
+    }
+    
+    // Проверяем максимальный срок аренды (если установлен)
+    if (product.max_rental_days && days > product.max_rental_days) {
+      return res.status(400).json({
+        success: false,
+        error: `Максимальный срок аренды для этого товара: ${product.max_rental_days} дней. Вы выбрали: ${days} дней.`
+      });
+    }
+    
+    // Рассчитываем стоимость
     const dailyRate = parseFloat(product.price_per_day);
-    const totalAmount = dailyRate * quantity * days;
+    const deliveryCost = (contractType === 'delivery' && product.delivery_cost) ? parseFloat(product.delivery_cost) : 0;
+    const totalAmount = (dailyRate * quantity * days) + deliveryCost;
     const depositAmount = product.deposit_amount || 0;
 
-    // Создаем черновик бронирования
+    // Создаем черновик бронирования (НЕ видимое продавцу)
     const bookingResult = await query(`
       INSERT INTO bookings (
         product_id, client_id, seller_id, 
         start_date, end_date, total_days, 
         daily_rate, total_amount, deposit_amount,
-        status, pickup_notes, quantity, created_at
+        status, pickup_notes, quantity, contract_type, delivery_type, delivery_address, delivery_cost, created_at
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'draft', $10, $11, NOW())
-      RETURNING id, total_amount, deposit_amount
-    `, [productId, clientId, sellerId, startDate, endDate, days, dailyRate, totalAmount, depositAmount, notes, quantity]);
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'draft', $10, $11, $12, $13, $14, $15, NOW())
+      RETURNING id, total_amount, deposit_amount, delivery_cost
+    `, [productId, clientId, sellerId, startDate, endDate, days, dailyRate, totalAmount, depositAmount, notes, quantity, contractType, contractType, deliveryAddress || null, deliveryCost]);
 
     const booking = bookingResult.rows[0];
 
@@ -138,13 +237,19 @@ const createDraft = async (req, res) => {
       // Не прерываем создание бронирования из-за ошибки чата
     }
 
+    // Telegram-уведомление о новом заказе отправляется после подписания договора клиентом
+    // в функции signContractAndConfirm
+
     res.status(201).json({
       success: true,
       booking: {
         id: booking.id,
         totalAmount: booking.total_amount,
         depositAmount: booking.deposit_amount,
-        quantity: quantity
+        deliveryCost: booking.delivery_cost,
+        quantity: quantity,
+        contractType: contractType,
+        deliveryAddress: deliveryAddress || null
       }
     });
 
@@ -157,7 +262,74 @@ const createDraft = async (req, res) => {
   }
 };
 
-// Ручное завершение аренды продавцом (active -> completed)
+// Передача товара в аренду (confirmed -> in_progress)
+const transferItem = async (req, res) => {
+  try {
+    console.log('📦 Передача товара в аренду...');
+    const { bookingId } = req.params;
+    const sellerId = req.user.id;
+
+    // Проверяем права доступа и текущий статус
+    const bookingCheck = await query(`
+      SELECT b.id, b.status, b.seller_id, b.client_id, p.title as product_title
+      FROM bookings b
+      JOIN products p ON b.product_id = p.id
+      WHERE b.id = $1 AND b.seller_id = $2
+    `, [bookingId, sellerId]);
+
+    if (bookingCheck.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Бронирование не найдено'
+      });
+    }
+
+    const booking = bookingCheck.rows[0];
+    if (booking.status !== 'confirmed') {
+      return res.status(400).json({
+        success: false,
+        error: 'Передать в аренду можно только подтверждённое бронирование'
+      });
+    }
+
+    // Обновляем статус на "in_progress" и записываем время передачи
+    await query(`
+      UPDATE bookings
+      SET status = 'in_progress', item_transferred_at = NOW(), updated_at = NOW()
+      WHERE id = $1
+    `, [bookingId]);
+
+    console.log('✅ Товар передан в аренду:', bookingId);
+
+    // Отправляем Telegram-уведомление о начале аренды
+    try {
+      await telegramNotificationService.sendStatusChangeNotification(bookingId, 'in_progress', 'confirmed');
+      console.log('✅ Telegram-уведомление о начале аренды отправлено');
+    } catch (telegramError) {
+      console.error('⚠️ Ошибка отправки Telegram-уведомления о начале аренды:', telegramError);
+      // Не прерываем процесс если уведомления не отправились
+    }
+
+    res.json({
+      success: true,
+      message: 'Товар успешно передан в аренду',
+      booking: {
+        id: booking.id,
+        status: 'in_progress',
+        transferredAt: new Date().toISOString()
+      }
+    });
+
+  } catch (error) {
+    console.error('❌ Ошибка передачи товара в аренду:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Ошибка передачи товара в аренду'
+    });
+  }
+};
+
+// Ручное завершение аренды продавцом (in_progress -> completed)
 const completeBooking = async (req, res) => {
   try {
     console.log('🔍 Завершение бронирования продавцом...');
@@ -186,9 +358,10 @@ const completeBooking = async (req, res) => {
       });
     }
 
+    // Обновляем статус на "completed" и записываем время возврата
     await query(`
       UPDATE bookings
-      SET status = 'completed', updated_at = NOW()
+      SET status = 'completed', item_returned_at = NOW(), updated_at = NOW()
       WHERE id = $1
     `, [bookingId]);
 
@@ -196,6 +369,15 @@ const completeBooking = async (req, res) => {
       await createBookingStatusNotification(bookingId, 'completed');
     } catch (notificationError) {
       console.error('⚠️ Ошибка создания уведомлений (completed):', notificationError);
+    }
+
+    // Отправляем Telegram-уведомление о завершении аренды
+    try {
+      await telegramNotificationService.sendStatusChangeNotification(bookingId, 'completed', 'in_progress');
+      console.log('✅ Telegram-уведомление о завершении аренды отправлено');
+    } catch (telegramError) {
+      console.error('⚠️ Ошибка отправки Telegram-уведомления:', telegramError);
+      // Не прерываем процесс если уведомления не отправились
     }
 
     res.json({
@@ -212,68 +394,92 @@ const completeBooking = async (req, res) => {
   }
 };
 
-// Отправка бронирования продавцу (клиент соглашается с договором)
-const submitBooking = async (req, res) => {
+// Подписание договора клиентом и отправка продавцу
+const signContractAndSubmit = async (req, res) => {
   try {
-    console.log('📤 Отправка бронирования продавцу...');
+    console.log('🔥 === НОВАЯ ФУНКЦИЯ: signContractAndSubmit ВЫЗВАНА ===');
+    console.log('📝 Клиент подписывает договор и отправляет продавцу...');
+    console.log('🔍 Request body:', req.body);
+    console.log('🔍 Params:', req.params);
     const { bookingId } = req.params;
-    const userId = req.user.id;
+    const { contractData } = req.body;
+    const clientId = req.user.id;
 
     // Проверяем права доступа и статус
     const result = await query(`
-      SELECT b.*, p.title as product_title, c.email as client_email
+      SELECT b.*, p.title as product_title, 
+             s.email as seller_email, s.id as seller_id,
+             c.first_name as client_first_name, c.last_name as client_last_name
       FROM bookings b
       JOIN products p ON b.product_id = p.id
+      JOIN users s ON b.seller_id = s.id
       JOIN users c ON b.client_id = c.id
       WHERE b.id = $1 AND b.client_id = $2 AND b.status = 'draft'
-    `, [bookingId, userId]);
+    `, [bookingId, clientId]);
 
     if (result.rows.length === 0) {
       return res.status(404).json({
         success: false,
-        error: 'Бронирование не найдено или у вас нет прав для его изменения'
+        error: 'Черновик бронирования не найден или у вас нет прав для его изменения'
       });
     }
 
     const booking = result.rows[0];
 
-    // Проверяем, что клиент согласился с договором
-    if (!booking.client_agreement_accepted) {
+    // Проверяем, что переданы данные договора
+    if (!contractData) {
       return res.status(400).json({
         success: false,
-        error: 'Необходимо согласиться с условиями договора перед отправкой'
+        error: 'Необходимо предоставить данные договора'
       });
     }
 
-    // Обновляем статус на "pending" и время согласия клиента
+    // Обновляем статус на "pending", сохраняем данные договора и время подписи клиента
     await query(`
       UPDATE bookings 
       SET 
         status = 'pending',
+        client_agreement_accepted = true,
         client_agreement_accepted_at = NOW(),
+        client_contract_data = $1,
         updated_at = NOW()
-      WHERE id = $1
-    `, [bookingId]);
+      WHERE id = $2
+    `, [JSON.stringify(contractData), bookingId]);
 
-    console.log('✅ Бронирование отправлено продавцу:', bookingId);
+    console.log('✅ Клиент подписал договор и отправил продавцу:', bookingId);
 
-    // Отправляем уведомление продавцу
+    // Создаем уведомления о подписании договора клиентом и отправке продавцу
     try {
-      const { sendNotification } = require('./notificationController');
-      await sendNotification({
-        userId: booking.seller_id,
-        type: 'booking_submitted',
-        title: 'Новое бронирование',
-        message: `Клиент отправил бронирование для товара "${booking.product_title}"`,
-        data: { bookingId: booking.id }
+      await createBookingStatusNotification(bookingId, 'pending', {
+        productTitle: booking.product_title,
+        clientName: `${booking.client_first_name || ''} ${booking.client_last_name || ''}`.trim(),
+        sellerEmail: booking.seller_email,
+        contractType: booking.contract_type
       });
+      console.log('✅ Уведомления о подписании договора отправлены');
     } catch (notificationError) {
-      console.error('⚠️ Ошибка отправки уведомления:', notificationError);
+      console.error('⚠️ Ошибка создания уведомлений:', notificationError);
+      // Не прерываем процесс если уведомления не отправились
+    }
+
+    // Отправляем Telegram-уведомление продавцу о новом заказе (после подписания договора клиентом)
+    try {
+      await telegramNotificationService.sendNewOrderNotification(bookingId);
+      console.log('✅ Telegram-уведомление о новом заказе отправлено продавцу');
+    } catch (telegramError) {
+      console.error('⚠️ Ошибка отправки Telegram-уведомления о новом заказе:', telegramError);
+      // Не прерываем процесс если уведомления не отправились
     }
 
     res.json({
       success: true,
-      message: 'Бронирование успешно отправлено продавцу'
+      message: 'Договор подписан и бронирование отправлено продавцу',
+      booking: {
+        id: booking.id,
+        status: 'pending',
+        clientSigned: true,
+        clientSignedAt: new Date().toISOString()
+      }
     });
 
   } catch (error) {
@@ -285,21 +491,22 @@ const submitBooking = async (req, res) => {
   }
 };
 
-// Подтверждение бронирования продавцом (продавец соглашается с договором)
-const confirmBooking = async (req, res) => {
+// Подписание договора продавцом и подтверждение бронирования
+const signContractAndConfirm = async (req, res) => {
   try {
-    console.log('✅ Подтверждение бронирования продавцом...');
+    console.log('📝 Продавец подписывает договор и подтверждает бронирование...');
     const { bookingId } = req.params;
-    const userId = req.user.id;
+    const { contractData } = req.body;
+    const sellerId = req.user.id;
 
     // Проверяем права доступа и статус
     const result = await query(`
-      SELECT b.*, p.title as product_title, s.email as seller_email
+      SELECT b.*, p.title as product_title, c.email as client_email, c.id as client_id
       FROM bookings b
       JOIN products p ON b.product_id = p.id
-      JOIN users s ON b.seller_id = s.id
+      JOIN users c ON b.client_id = c.id
       WHERE b.id = $1 AND b.seller_id = $2 AND b.status = 'pending'
-    `, [bookingId, userId]);
+    `, [bookingId, sellerId]);
 
     if (result.rows.length === 0) {
       return res.status(404).json({
@@ -310,11 +517,19 @@ const confirmBooking = async (req, res) => {
 
     const booking = result.rows[0];
 
-    // Проверяем, что продавец согласился с договором
-    if (!booking.seller_agreement_accepted) {
+    // Проверяем, что клиент уже подписал договор
+    if (!booking.client_agreement_accepted) {
       return res.status(400).json({
         success: false,
-        error: 'Необходимо согласиться с условиями договора перед подтверждением'
+        error: 'Клиент еще не подписал договор'
+      });
+    }
+
+    // Проверяем, что переданы данные договора
+    if (!contractData) {
+      return res.status(400).json({
+        success: false,
+        error: 'Необходимо предоставить данные договора'
       });
     }
 
@@ -362,36 +577,43 @@ const confirmBooking = async (req, res) => {
       });
     }
 
-    // Обновляем статус на "confirmed" и время согласия продавца
+    // Обновляем статус на "confirmed", сохраняем данные договора и время подписи продавца
     await query(`
       UPDATE bookings 
       SET 
         status = 'confirmed',
+        seller_agreement_accepted = true,
         seller_agreement_accepted_at = NOW(),
+        seller_contract_data = $1,
         confirmed_at = NOW(),
         updated_at = NOW()
-      WHERE id = $1
-    `, [bookingId]);
+      WHERE id = $2
+    `, [JSON.stringify(contractData), bookingId]);
 
-    console.log('✅ Бронирование подтверждено продавцом:', bookingId);
+    console.log('✅ Продавец подписал договор и подтвердил бронирование:', bookingId);
 
-    // Отправляем уведомление клиенту
+    // Telegram-уведомление о новом заказе уже отправлено продавцу при подписании договора клиентом
+    // Здесь отправляем только уведомление о подтверждении
+
+    // Отправляем Telegram-уведомление клиенту о подтверждении заказа
     try {
-      const { sendNotification } = require('./notificationController');
-      await sendNotification({
-        userId: booking.client_id,
-        type: 'booking_confirmed',
-        title: 'Бронирование подтверждено',
-        message: `Продавец подтвердил ваше бронирование товара "${booking.product_title}"`,
-        data: { bookingId: booking.id }
-      });
-    } catch (notificationError) {
-      console.error('⚠️ Ошибка отправки уведомления:', notificationError);
+      await telegramNotificationService.sendStatusChangeNotification(bookingId, 'confirmed', 'pending');
+      console.log('✅ Telegram-уведомление о подтверждении заказа отправлено клиенту');
+    } catch (telegramError) {
+      console.error('⚠️ Ошибка отправки Telegram-уведомления о подтверждении:', telegramError);
+      // Не прерываем процесс если уведомления не отправились
     }
 
     res.json({
       success: true,
-      message: 'Бронирование успешно подтверждено'
+      message: 'Договор подписан и бронирование подтверждено',
+      booking: {
+        id: booking.id,
+        status: 'confirmed',
+        sellerSigned: true,
+        sellerSignedAt: new Date().toISOString(),
+        fullyConfirmed: true
+      }
     });
 
   } catch (error) {
@@ -448,6 +670,15 @@ const rejectBooking = async (req, res) => {
       console.log('✅ Уведомления об отклонении созданы');
     } catch (notificationError) {
       console.error('⚠️ Ошибка создания уведомлений:', notificationError);
+    }
+
+    // Отправляем Telegram-уведомление клиенту об отклонении заказа
+    try {
+      await telegramNotificationService.sendStatusChangeNotification(bookingId, 'rejected', 'pending');
+      console.log('✅ Telegram-уведомление об отклонении заказа отправлено');
+    } catch (telegramError) {
+      console.error('⚠️ Ошибка отправки Telegram-уведомления:', telegramError);
+      // Не прерываем процесс если уведомления не отправились
     }
 
     res.json({
@@ -514,6 +745,15 @@ const cancelBooking = async (req, res) => {
       console.error('⚠️ Ошибка создания уведомлений:', notificationError);
     }
 
+    // Отправляем Telegram-уведомление об отмене заказа
+    try {
+      await telegramNotificationService.sendStatusChangeNotification(bookingId, 'cancelled', booking.status);
+      console.log('✅ Telegram-уведомление об отмене заказа отправлено');
+    } catch (telegramError) {
+      console.error('⚠️ Ошибка отправки Telegram-уведомления:', telegramError);
+      // Не прерываем процесс если уведомления не отправились
+    }
+
     res.json({
       success: true,
       message: 'Бронирование отменено'
@@ -531,7 +771,10 @@ const cancelBooking = async (req, res) => {
 // Получение списка бронирований пользователя
 const getUserBookings = async (req, res) => {
   try {
+    console.log('🔥 === getUserBookings ВЫЗВАНА ===');
     console.log('🔍 Получение списка бронирований пользователя...');
+    console.log('🔍 Query params:', req.query);
+    console.log('🔍 User:', { id: req.user.id, role: req.user.role });
     const userId = req.user.id;
     const { status, role } = req.query;
 
@@ -541,7 +784,8 @@ const getUserBookings = async (req, res) => {
     if (role === 'client') {
       whereClause = 'WHERE b.client_id = $1';
     } else if (role === 'seller') {
-      whereClause = 'WHERE b.seller_id = $1';
+      // Продавец НЕ видит черновики (draft) - только после подписания клиентом
+      whereClause = 'WHERE b.seller_id = $1 AND b.status != \'draft\'';
     } else {
       whereClause = 'WHERE b.client_id = $1 OR b.seller_id = $1';
     }
@@ -565,14 +809,20 @@ const getUserBookings = async (req, res) => {
         b.created_at,
         b.confirmed_at,
         b.cancelled_at,
+        b.rejection_reason,
+        b.cancel_reason,
         b.client_id,
         b.seller_id,
+        b.contract_type,
+        b.delivery_type,
         b.client_agreement_accepted,
         b.client_agreement_accepted_at,
         b.seller_agreement_accepted,
         b.seller_agreement_accepted_at,
-        b.agreement_terms,
-        b.agreement_version,
+        b.client_contract_data,
+        b.seller_contract_data,
+        b.item_transferred_at,
+        b.item_returned_at,
         p.title as product_title,
         p.id as product_id,
         p.price_per_day,
@@ -601,8 +851,17 @@ const getUserBookings = async (req, res) => {
         seller_id: booking.seller_id,
         client_email: booking.client_email,
         seller_email: booking.seller_email,
-        product_title: booking.product_title
+        product_title: booking.product_title,
+        rejection_reason: booking.rejection_reason,
+        cancel_reason: booking.cancel_reason
       });
+      
+      // Специальная отладка для отклоненных бронирований
+      if (booking.status === 'rejected') {
+        console.log(`🚫 Отклоненное бронирование ${booking.id}:`, {
+          rejection_reason: booking.rejection_reason
+        });
+      }
     });
 
     res.json({
@@ -612,9 +871,15 @@ const getUserBookings = async (req, res) => {
 
   } catch (error) {
     console.error('❌ Ошибка получения бронирований:', error);
+    console.error('❌ Детали ошибки:', {
+      message: error.message,
+      stack: error.stack,
+      code: error.code
+    });
     res.status(500).json({
       success: false,
-      error: 'Ошибка получения списка бронирований'
+      error: 'Ошибка получения списка бронирований',
+      details: error.message
     });
   }
 };
@@ -634,6 +899,8 @@ const getBookingDetails = async (req, res) => {
         p.description as product_description,
         p.price_per_day,
         p.pickup_address,
+        p.delivery_type as product_delivery_type,
+        p.delivery_cost as product_delivery_cost,
         c.first_name as client_first_name,
         c.last_name as client_last_name,
         c.email as client_email,
@@ -647,7 +914,11 @@ const getBookingDetails = async (req, res) => {
         b.client_agreement_accepted_at,
         b.seller_agreement_accepted,
         b.seller_agreement_accepted_at,
-        b.agreement_version
+        b.agreement_version,
+        -- Добавляем информацию о доставке
+        b.delivery_type,
+        b.delivery_address,
+        b.delivery_cost
       FROM bookings b
       JOIN products p ON b.product_id = p.id
       JOIN users c ON b.client_id = c.id
@@ -1045,6 +1316,8 @@ const getAllBookings = async (req, res) => {
         b.created_at,
         b.confirmed_at,
         b.cancelled_at,
+        b.rejection_reason,
+        b.cancel_reason,
         p.title as product_title,
         p.id as product_id,
         p.price_per_day,
@@ -1244,10 +1517,12 @@ const updateBookingStatus = async (req, res) => {
     console.log('🔍 Обновление статуса бронирования...');
     console.log('📋 req.params:', req.params);
     console.log('📋 req.body:', req.body);
+    console.log('📋 req.body keys:', Object.keys(req.body));
+    console.log('📋 req.body values:', Object.values(req.body));
     console.log('📋 req.user:', req.user);
     
     const id = req.params.bookingId || req.params.id;
-    const { status, cancel_reason } = req.body;
+    const { status, cancel_reason, rejection_reason } = req.body;
     const userId = req.user.id;
     const userRole = req.user.role;
 
@@ -1255,6 +1530,7 @@ const updateBookingStatus = async (req, res) => {
       id,
       status,
       cancel_reason,
+      rejection_reason,
       userId,
       userRole
     });
@@ -1358,6 +1634,17 @@ const updateBookingStatus = async (req, res) => {
         RETURNING *
       `;
       updateParams = [status, cancel_reason, id];
+    } else if (status === 'rejected') {
+      const rejection_reason = req.body.rejection_reason;
+      console.log('🚫 Обновление статуса на rejected с причиной:', rejection_reason);
+      
+      updateQuery = `
+        UPDATE bookings 
+        SET status = $1, rejection_reason = $2, updated_at = NOW()
+        WHERE id = $3
+        RETURNING *
+      `;
+      updateParams = [status, rejection_reason, id];
     } else if (status === 'completed') {
       updateQuery = `
         UPDATE bookings 
@@ -1370,6 +1657,14 @@ const updateBookingStatus = async (req, res) => {
       updateQuery = `
         UPDATE bookings 
         SET status = $1, confirmed_at = NOW(), updated_at = NOW()
+        WHERE id = $2
+        RETURNING *
+      `;
+      updateParams = [status, id];
+    } else if (status === 'in_progress') {
+      updateQuery = `
+        UPDATE bookings 
+        SET status = $1, item_transferred_at = NOW(), updated_at = NOW()
         WHERE id = $2
         RETURNING *
       `;
@@ -1427,7 +1722,7 @@ const getStatusTransitions = (userRole, currentStatus) => {
       'pending': ['cancelled'],
       'confirmed': ['cancelled'],
       'paid': ['cancelled'],
-      'ready': ['cancelled'],
+      'ready': ['in_progress', 'cancelled'],
       'in_progress': ['completed'],
       'completed': [],
       'cancelled': [],
@@ -1551,20 +1846,71 @@ const getRoleText = (role) => {
   return roleTexts[role] || role;
 };
 
+// API функция для получения шаблона договора для конкретного бронирования
+const getContractTemplateForBooking = async (req, res) => {
+  try {
+    const { bookingId } = req.params;
+    const userId = req.user.id;
+
+    console.log('📄 Получение шаблона договора для бронирования:', bookingId);
+
+    // Получаем информацию о бронировании
+    const bookingResult = await query(`
+      SELECT b.delivery_type, b.contract_type
+      FROM bookings b
+      WHERE b.id = $1 AND (b.client_id = $2 OR b.seller_id = $2)
+    `, [bookingId, userId]);
+
+    if (bookingResult.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Бронирование не найдено'
+      });
+    }
+
+    const booking = bookingResult.rows[0];
+    // Используем contract_type в приоритете, затем delivery_type, затем fallback к pickup
+    const deliveryType = booking.contract_type || booking.delivery_type || 'pickup';
+    const template = await getContractTemplate(deliveryType);
+
+    res.json({
+      success: true,
+      template: {
+        id: template.id,
+        name: template.name,
+        html_content: template.html_content,
+        template_type: template.template_type
+      }
+    });
+
+  } catch (error) {
+    console.error('❌ Ошибка получения шаблона договора:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Ошибка получения шаблона договора: ' + error.message
+    });
+  }
+};
+
 module.exports = {
   createDraft,
-  submitBooking,
-  confirmBooking,
+  signContractAndSubmit,
+  signContractAndConfirm,
+  transferItem,
+  completeBooking,
   rejectBooking,
   cancelBooking,
   getUserBookings,
   getBookingDetails,
   saveContract,
   getContract,
+  getContractTemplateForBooking,
   getAllBookings,
   deleteBooking,
   checkProductAvailability,
-  completeBooking,
   downloadContractPDF,
-  updateBookingStatus
+  updateBookingStatus,
+  // Обратная совместимость со старыми названиями
+  submitBooking: signContractAndSubmit,
+  confirmBooking: signContractAndConfirm
 }; 

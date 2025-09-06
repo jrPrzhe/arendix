@@ -19,23 +19,40 @@ export const AuthProvider = ({ children }) => {
   // Проверка токена при загрузке приложения
   useEffect(() => {
     const checkAuth = async () => {
+      console.log('🔍 AuthContext - Начало проверки аутентификации...');
       const token = localStorage.getItem('token');
+      console.log('🔑 AuthContext - Токен в localStorage:', token ? 'Присутствует' : 'Отсутствует');
+      
       if (token) {
         try {
+          console.log('📡 AuthContext - Отправка запроса к /auth/me...');
           const response = await authAPI.getProfile();
+          console.log('✅ AuthContext - Ответ от /auth/me:', response.data);
+          
           // API возвращает { user } без поля success
           if (response.data.user) {
+            console.log('👤 AuthContext - Пользователь найден:', response.data.user);
             setUser(response.data.user);
           } else {
+            console.log('❌ AuthContext - Пользователь не найден в ответе');
             localStorage.removeItem('token');
             localStorage.removeItem('user');
           }
         } catch (error) {
-          console.error('Ошибка проверки аутентификации:', error);
+          console.error('❌ AuthContext - Ошибка проверки аутентификации:', error);
+          console.error('❌ AuthContext - Детали ошибки:', {
+            status: error.response?.status,
+            data: error.response?.data,
+            message: error.message
+          });
           localStorage.removeItem('token');
           localStorage.removeItem('user');
         }
+      } else {
+        console.log('⚠️ AuthContext - Токен отсутствует');
       }
+      
+      console.log('🏁 AuthContext - Завершение проверки аутентификации');
       setLoading(false);
     };
 

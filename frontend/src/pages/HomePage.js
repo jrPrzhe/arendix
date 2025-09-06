@@ -1,9 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import CategoriesFilter from '../components/CategoriesFilter';
+import AdvertisementSlider from '../components/AdvertisementSlider';
+import VerifiedSellersCarousel from '../components/VerifiedSellersCarousel';
+import { useAuth } from '../utils/authContext';
+import { useCity } from '../utils/cityContext';
+import { useStoreVerification } from '../hooks/useStoreVerification';
+import StoreVerificationModal from '../components/StoreVerificationModal';
+
+import { getBannerUrl, getProductImageUrl } from '../utils/imageUtils';
 
 const HomeContainer = styled.div`
-  max-width: 1200px;
+  max-width: calc(5 * 300px + 4 * 16px + 40px);
   margin: 0 auto;
   padding: 20px;
   font-family: Arial, Helvetica, sans-serif;
@@ -11,6 +19,22 @@ const HomeContainer = styled.div`
   display: flex;
   flex-direction: column;
   align-items: center;
+  
+  @media (max-width: 1200px) {
+    max-width: calc(4 * 300px + 3 * 16px + 40px);
+  }
+  
+  @media (max-width: 1024px) {
+    max-width: calc(3 * 300px + 2 * 16px + 40px);
+  }
+  
+  @media (max-width: 768px) {
+    max-width: calc(2 * 300px + 1 * 16px + 40px);
+  }
+  
+  @media (max-width: 480px) {
+    max-width: calc(300px + 40px);
+  }
 `;
 
 const Title = styled.h1`
@@ -22,54 +46,80 @@ const Title = styled.h1`
 
 const SellerGrid = styled.div`
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, 300px);
   gap: 16px;
   margin-top: 2rem;
   width: 100%;
-  justify-items: start;
+  justify-content: center;
   
   @media (max-width: 1200px) {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, 300px);
   }
   
   @media (max-width: 1024px) {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, 300px);
   }
   
   @media (max-width: 768px) {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, 300px);
   }
   
   @media (max-width: 480px) {
-    grid-template-columns: 1fr;
+    grid-template-columns: 300px;
   }
 `;
 
 const SellerCard = styled.div`
-  border-radius: 8px;
+  width: 300px;
+  border-radius: 16px;
   padding: 16px;
-  background: #ffffff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-  border: 1px solid #e2e8f0;
-  transition: all 0.3s ease;
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 50%, #f1f5f9 100%);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.05);
+  border: 1px solid rgba(226, 232, 240, 0.8);
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
   cursor: pointer;
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
+  overflow: hidden;
+  
+  /* Тонкий блик на поверхности */
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgba(255, 255, 255, 0.4),
+      transparent
+    );
+    transition: left 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 1;
+    pointer-events: none;
+  }
   
   &:hover {
-    transform: scale(1.02);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-    border-color: #cbd5e0;
+    transform: translateY(-6px) scale(1.02);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.12), 0 3px 10px rgba(0, 0, 0, 0.08);
+    border-color: rgba(139, 92, 246, 0.3);
+    background: linear-gradient(145deg, #ffffff 0%, #fafbff 50%, #f3f4ff 100%);
+    
+    &::before {
+      left: 100%;
+    }
   }
 `;
 
 const SellerAvatar = styled.div`
   width: 300px;
   height: 150px;
-  border-radius: 8px;
+  border-radius: 12px;
   background: linear-gradient(135deg, #ff6b35 0%, #f7931e 100%);
   display: flex;
   align-items: center;
@@ -80,6 +130,7 @@ const SellerAvatar = styled.div`
   margin-bottom: 16px;
   overflow: hidden;
   position: relative;
+  z-index: 2;
   
   img {
     width: 100%;
@@ -98,6 +149,18 @@ const SellerName = styled.h3`
   display: flex;
   justify-content: space-between;
   align-items: center;
+  position: relative;
+  z-index: 2;
+`;
+
+const SellerLocation = styled.div`
+  font-size: 14px;
+  color: #6b7280;
+  margin-bottom: 8px;
+  text-align: left;
+  width: 100%;
+  position: relative;
+  z-index: 2;
 `;
 
 
@@ -108,6 +171,8 @@ const SellerStats = styled.div`
   margin: 8px 0;
   font-size: 12px;
   color: #999999;
+  position: relative;
+  z-index: 2;
 `;
 
 const StatItem = styled.div`
@@ -171,6 +236,8 @@ const VisitButton = styled.button`
   transition: all 0.3s ease;
   width: 100%;
   margin-top: 16px;
+  position: relative;
+  z-index: 2;
   
   &:hover {
     background: #cccccc;
@@ -189,6 +256,94 @@ const ClosingSoonBadge = styled.div`
   font-size: 12px;
   font-weight: 600;
   z-index: 10;
+`;
+
+const VerifiedBadge = styled.div`
+  background: linear-gradient(135deg, #8b5cf6 0%, #a855f7 100%);
+  color: white;
+  padding: 6px 10px;
+  border-radius: 18px;
+  font-size: 10px;
+  font-weight: 600;
+  text-align: left;
+  margin-top: 12px;
+  width: fit-content;
+  display: inline-block;
+  position: relative;
+  cursor: help;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 3;
+  align-self: flex-start;
+  
+  /* Современная нежная анимация */
+  animation: modernGlow 3s ease-in-out infinite;
+  
+  &:hover {
+    transform: translateY(-3px) scale(1.02);
+    box-shadow: 0 8px 25px rgba(139, 92, 246, 0.4);
+    filter: brightness(1.1);
+    
+    &::after {
+      opacity: 1;
+      visibility: visible;
+    }
+  }
+  
+  /* Tooltip с максимальным z-index */
+  &::after {
+    content: 'Продавец предоставил все документы и прошел проверку';
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    transform: translateY(-10px);
+    background: rgba(0, 0, 0, 0.95);
+    color: white;
+    padding: 10px 14px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: normal;
+    white-space: nowrap;
+    opacity: 0;
+    visibility: hidden;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 999999;
+    pointer-events: none;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+  }
+  
+  /* Стрелочка для tooltip */
+  &::before {
+    content: '';
+    position: absolute;
+    bottom: 100%;
+    left: 20px;
+    transform: translateY(2px);
+    border: 6px solid transparent;
+    border-top-color: rgba(0, 0, 0, 0.95);
+    opacity: 0;
+    visibility: hidden;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 999999;
+  }
+  
+  &:hover::before {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(-8px);
+  }
+  
+  @keyframes modernGlow {
+    0% {
+      box-shadow: 0 2px 8px rgba(139, 92, 246, 0.2);
+    }
+    50% {
+      box-shadow: 0 4px 16px rgba(139, 92, 246, 0.35);
+    }
+    100% {
+      box-shadow: 0 2px 8px rgba(139, 92, 246, 0.2);
+    }
+  }
 `;
 
 
@@ -220,6 +375,18 @@ function HomePage() {
   const [showAll, setShowAll] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [selectedSort, setSelectedSort] = useState('recommended');
+  const [workingFilterEnabled, setWorkingFilterEnabled] = useState(false);
+  const [deliveryFilterEnabled, setDeliveryFilterEnabled] = useState(false);
+  const [advertisements, setAdvertisements] = useState([]);
+
+  // Хук для верификации магазина
+  const { user } = useAuth();
+  const { selectedCity } = useCity();
+  const { 
+    showVerificationModal, 
+    handleCloseModal, 
+    handleSkipReminder 
+  } = useStoreVerification(user);
 
   // Функция для расчета рейтинга продавца
   const calculateSellerScore = (seller) => {
@@ -283,27 +450,35 @@ function HomePage() {
 
   // Функция для проверки статуса магазина (открыт/закрыт)
   const isStoreOpen = (seller) => {
-    if (!seller.schedule) return false;
+    // Проверяем, активен ли продавец
+    if (seller.is_active !== 'active') return false;
     
-    try {
-      const now = new Date();
-      const currentDay = now.getDay(); // 0 = воскресенье, 1 = понедельник
-      const currentTime = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
-      
-      const schedule = JSON.parse(seller.schedule);
-      const todaySchedule = schedule[currentDay];
-      
-      if (!todaySchedule || !todaySchedule.is_open) return false;
-      
-      const openingTime = todaySchedule.open_time;
-      const closingTime = todaySchedule.close_time;
-      
-      // Сравниваем время как строки (как в SellerStorePage)
-      return currentTime >= openingTime && currentTime <= closingTime;
-    } catch (error) {
-      console.error('Ошибка при проверке статуса магазина:', error);
-      return false;
+    // Если есть расписание, используем его для определения времени работы
+    if (seller.schedule) {
+      try {
+        const now = new Date();
+        const currentDay = now.getDay(); // 0 = воскресенье, 1 = понедельник
+        const currentTime = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
+        
+        const schedule = JSON.parse(seller.schedule);
+        const todaySchedule = schedule[currentDay];
+        
+        if (!todaySchedule || !todaySchedule.is_open) return false;
+        
+        const openingTime = todaySchedule.open_time;
+        const closingTime = todaySchedule.close_time;
+        
+        // Сравниваем время как строки
+        return currentTime >= openingTime && currentTime <= closingTime;
+      } catch (error) {
+        console.error('Ошибка при проверке расписания магазина:', error);
+        // Если ошибка парсинга расписания, возвращаем статус по is_active
+        return seller.is_active === 'active';
+      }
     }
+    
+    // Если расписания нет, возвращаем статус по is_active
+    return seller.is_active === 'active';
   };
 
   // Функция для отображения звездочек
@@ -345,6 +520,21 @@ function HomePage() {
        return parseFloat(seller.products_count) > 0;
      });
    };
+
+  // Функция для фильтрации по рабочим магазинам
+  const filterSellersByWorkingStatus = (sellers, enabled) => {
+    if (!enabled) return sellers;
+    
+    return sellers.filter(seller => isStoreOpen(seller));
+  };
+
+  // Функция для фильтрации магазинов по доставке
+  const filterSellersByDelivery = (sellers, enabled) => {
+    if (!enabled) return sellers;
+    
+    // Фильтруем только тех продавцов, у которых есть хотя бы один активный товар с доставкой
+    return sellers.filter(seller => seller.has_delivery_products === true);
+  };
 
   // Функция для сортировки продавцов (API делает основную сортировку на сервере)
   const sortSellers = (sellers, sortType) => {
@@ -398,6 +588,22 @@ function HomePage() {
   }, []);
 
   useEffect(() => {
+    const fetchAdvertisements = async () => {
+      try {
+        const response = await fetch('http://localhost:3001/api/advertisements');
+        const data = await response.json();
+        if (data.success) {
+          setAdvertisements(data.advertisements || []);
+        }
+      } catch (error) {
+        console.error('Ошибка загрузки реклам:', error);
+      }
+    };
+
+    fetchAdvertisements();
+  }, []);
+
+  useEffect(() => {
     const fetchSellers = async () => {
       try {
         setLoading(true);
@@ -409,6 +615,9 @@ function HomePage() {
         }
         if (selectedSort) {
           params.append('sort', selectedSort);
+        }
+        if (selectedCity) {
+          params.append('cityId', selectedCity.id);
         }
         
         // Увеличиваем лимит, чтобы показать больше продавцов на главной странице
@@ -437,16 +646,26 @@ function HomePage() {
     };
 
     fetchSellers();
-  }, [selectedCategory, selectedSort]); // Добавляем зависимости
+  }, [selectedCategory, selectedSort, selectedCity]); // Добавляем selectedCity в зависимости
 
   if (loading) {
     return (
       <HomeContainer>
+        {/* Слайдер с рекламами */}
+        <AdvertisementSlider advertisements={advertisements} />
+        
+        {/* Карусель верифицированных продавцов */}
+        <VerifiedSellersCarousel />
+        
         <CategoriesFilter
           onCategoryChange={setSelectedCategory}
           onSortChange={setSelectedSort}
+          onWorkingFilterChange={setWorkingFilterEnabled}
+          onDeliveryFilterChange={setDeliveryFilterEnabled}
           selectedCategory={selectedCategory}
           selectedSort={selectedSort}
+          workingFilterEnabled={workingFilterEnabled}
+          deliveryFilterEnabled={deliveryFilterEnabled}
           sellersCount={0}
         />
         <div style={{ padding: '2rem', textAlign: 'center' }}>Загрузка...</div>
@@ -457,11 +676,21 @@ function HomePage() {
   if (error) {
     return (
       <HomeContainer>
+        {/* Слайдер с рекламами */}
+        <AdvertisementSlider advertisements={advertisements} />
+        
+        {/* Карусель верифицированных продавцов */}
+        <VerifiedSellersCarousel />
+        
         <CategoriesFilter
           onCategoryChange={setSelectedCategory}
           onSortChange={setSelectedSort}
+          onWorkingFilterChange={setWorkingFilterEnabled}
+          onDeliveryFilterChange={setDeliveryFilterEnabled}
           selectedCategory={selectedCategory}
           selectedSort={selectedSort}
+          workingFilterEnabled={workingFilterEnabled}
+          deliveryFilterEnabled={deliveryFilterEnabled}
           sellersCount={0}
         />
         <div style={{ padding: '2rem', textAlign: 'center', color: 'red' }}>{error}</div>
@@ -471,7 +700,9 @@ function HomePage() {
 
   // Фильтруем и сортируем продавцов
   const filteredSellers = filterSellersByCategory(sellers, selectedCategory);
-  const sortedSellers = sortSellers(filteredSellers, selectedSort);
+  const workingFilteredSellers = filterSellersByWorkingStatus(filteredSellers, workingFilterEnabled);
+  const deliveryFilteredSellers = filterSellersByDelivery(workingFilteredSellers, deliveryFilterEnabled);
+  const sortedSellers = sortSellers(deliveryFilteredSellers, selectedSort);
   
   // Показываем только первые 32 магазина (4x8), если не нажата кнопка "Показать все"
   const displayedSellers = showAll ? sortedSellers : sortedSellers.slice(0, 32);
@@ -479,22 +710,30 @@ function HomePage() {
 
   return (
     <HomeContainer>
+      {/* Слайдер с рекламами */}
+      <AdvertisementSlider advertisements={advertisements} />
+      
+      {/* Карусель верифицированных продавцов */}
+      <VerifiedSellersCarousel />
+      
       <CategoriesFilter
         onCategoryChange={setSelectedCategory}
         onSortChange={setSelectedSort}
+        onWorkingFilterChange={setWorkingFilterEnabled}
+        onDeliveryFilterChange={setDeliveryFilterEnabled}
         selectedCategory={selectedCategory}
         selectedSort={selectedSort}
+        workingFilterEnabled={workingFilterEnabled}
+        deliveryFilterEnabled={deliveryFilterEnabled}
         sellersCount={sortedSellers.length}
       />
-      
-
       
       {sortedSellers.length > 0 ? (
         <>
           <SellerGrid>
             {displayedSellers.map((seller) => {
               const timeUntilClosing = getTimeUntilClosing(seller);
-              const initials = `${seller.first_name?.[0] || ''}${seller.last_name?.[0] || ''}`;
+              const initials = seller.store_name ? seller.store_name.substring(0, 2).toUpperCase() : `${seller.first_name?.[0] || ''}${seller.last_name?.[0] || ''}`;
               const numericRating = typeof seller.rating === 'number' ? seller.rating : parseFloat(seller.rating) || 0;
               
               return (
@@ -507,45 +746,49 @@ function HomePage() {
                   )}
 
                   
-                                      <SellerAvatar>
-                      {seller.primary_image ? (
-                        <img 
-                          src={`http://localhost:3001${seller.primary_image.startsWith('/') ? '' : '/'}${seller.primary_image}`} 
-                          alt={`Баннер ${seller.first_name} ${seller.last_name}`}
-                          onError={(e) => {
-                            console.log('Ошибка загрузки баннера:', e.target.src);
-                            e.target.style.display = 'none';
-                            e.target.nextSibling.style.display = 'flex';
-                          }}
-                        />
-                      ) : null}
-                      <div style={{ 
-                        display: seller.primary_image ? 'none' : 'flex',
-                        width: '100%', 
-                        height: '100%', 
-                        alignItems: 'center', 
-                        justifyContent: 'center',
-                        background: 'linear-gradient(135deg, #ff6b35 0%, #f7931e 100%)',
-                        color: 'white',
-                        fontSize: '2rem',
-                        fontWeight: 'bold'
-                      }}>
-                        {initials}
-                      </div>
-                    </SellerAvatar>
+                  <SellerAvatar>
+                    {(seller.avatar_url || seller.primary_image) ? (
+                      <img 
+                        src={seller.avatar_url ? getProductImageUrl(seller.avatar_url) : getBannerUrl(seller.primary_image)} 
+                        alt={seller.avatar_url ? `Аватар ${seller.name}` : `Баннер ${seller.store_name || `${seller.first_name} ${seller.last_name}`}`}
+                        onError={(e) => {
+                          console.log('Ошибка загрузки изображения:', e.target.src);
+                          e.target.style.display = 'none';
+                          e.target.nextSibling.style.display = 'flex';
+                        }}
+                      />
+                    ) : null}
+                    <div style={{ 
+                      display: (seller.avatar_url || seller.primary_image) ? 'none' : 'flex',
+                      width: '100%', 
+                      height: '100%', 
+                      alignItems: 'center', 
+                      justifyContent: 'center',
+                      background: 'linear-gradient(135deg, #ff6b35 0%, #f7931e 100%)',
+                      color: 'white',
+                      fontSize: '2rem',
+                      fontWeight: 'bold'
+                    }}>
+                      {initials}
+                    </div>
+                  </SellerAvatar>
                   
                   <SellerName>
-                    {seller.first_name} {seller.last_name}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      {seller.store_name || `${seller.first_name} ${seller.last_name}`}
+                    </div>
                     <StatusBadge>
                       <div className={`status-indicator ${
-                        timeUntilClosing ? 'status-soon' : 
                         isStoreOpen(seller) ? 'status-open' : 'status-closed'
                       }`}>
-                        {timeUntilClosing ? 'Скоро закроется' : 
-                         isStoreOpen(seller) ? 'Открыто' : 'Закрыто'}
+                        {isStoreOpen(seller) ? 'Открыто' : 'Закрыт'}
                       </div>
                     </StatusBadge>
                   </SellerName>
+                  
+                  <SellerLocation>
+                    📍 {seller.seller_city || seller.city || 'Локация не указана'}
+                  </SellerLocation>
                   
 
                   
@@ -577,6 +820,12 @@ function HomePage() {
                   >
                     + Перейти
                   </VisitButton>
+                  
+                  {seller.store_verified && (
+                    <VerifiedBadge>
+                      Верифицировано
+                    </VerifiedBadge>
+                  )}
                 </SellerCard>
               );
             })}
@@ -604,6 +853,14 @@ function HomePage() {
           </p>
         </div>
       )}
+
+      {/* Модальное окно верификации магазина */}
+      <StoreVerificationModal
+        isOpen={showVerificationModal}
+        onClose={handleCloseModal}
+        sellerName={user?.store_name || `${user?.first_name} ${user?.last_name}`}
+        onSkip={handleSkipReminder}
+      />
     </HomeContainer>
   );
 }

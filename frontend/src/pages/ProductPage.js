@@ -1,11 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
-import { FaHeart, FaShoppingCart, FaStar, FaMapMarkerAlt, FaUser, FaArrowLeft, FaComments, FaChevronDown, FaChevronUp, FaChevronLeft, FaChevronRight, FaTruck, FaTag, FaShieldAlt, FaInfoCircle } from 'react-icons/fa';
+import { FaHeart, FaShoppingCart, FaStar, FaMapMarkerAlt, FaArrowLeft, FaComments, FaChevronDown, FaChevronUp, FaChevronLeft, FaChevronRight, FaTruck, FaTag, FaShieldAlt, FaInfoCircle, FaStore } from 'react-icons/fa';
 import { productsAPI, messagesAPI, bookingsAPI } from '../utils/api';
 import ProductReviews from '../components/ProductReviews';
+import ProductDescription from '../components/ProductDescription';
+import DeliverySelector from '../components/DeliverySelector';
+import AddressAutocomplete from '../components/AddressAutocomplete';
+import FreeAddressMapModal from '../components/FreeAddressMapModal';
+import ChatModal from '../components/ChatModal';
 import { useAuth } from '../utils/authContext';
-import { apiUtils } from '../utils/api';
+import { sellersAPI } from '../utils/api';
+import { getProductImageUrl } from '../utils/imageUtils';
 
 const ProductContainer = styled.div`
   max-width: 1200px;
@@ -38,12 +44,12 @@ const BackButton = styled.button`
 
 const ProductContent = styled.div`
   display: grid;
-  grid-template-columns: 110px 1.4fr 1.2fr;
+  grid-template-columns: 120px 1.4fr 1.2fr;
   gap: 2rem;
   align-items: start;
   
   @media (max-width: 1200px) {
-    grid-template-columns: 100px 1fr 1fr;
+    grid-template-columns: 110px 1fr 1fr;
     gap: 1.5rem;
   }
   @media (max-width: 1024px) {
@@ -51,13 +57,56 @@ const ProductContent = styled.div`
   }
 `;
 
+const GalleryContainer = styled.div`
+  grid-column: 1 / 3;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  
+  @media (max-width: 1024px) {
+    grid-column: 1;
+  }
+`;
+
 const Gallery = styled.div`
-  display: contents;
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 2rem;
+  align-items: start;
+  
+  @media (max-width: 1200px) {
+    grid-template-columns: 110px 1fr;
+    gap: 1.5rem;
+  }
+  @media (max-width: 1024px) {
+    grid-template-columns: 1fr;
+  }
+`;
+
+const DescriptionContainer = styled.div`
+  width: 100%;
+`;
+
+const DimensionsBlock = styled.div`
+  margin-top: 1rem;
+  padding: 1rem;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+`;
+const DimensionsTitle = styled.div`
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+  color: #111827;
+`;
+const DimensionRow = styled.div`
+  font-size: 0.95rem;
+  color: #374151;
 `;
 
 const MainImage = styled.div`
   position: relative;
-  height: 400px;
+  height: 500px;
   background: linear-gradient(45deg, #f3f4f6, #e5e7eb);
   border-radius: 15px;
   overflow: hidden;
@@ -72,14 +121,21 @@ const MainImage = styled.div`
     height: 100%;
     object-fit: cover;
   }
+
+  @media (max-width: 1024px) {
+    height: 400px;
+  }
+
+  @media (max-width: 768px) {
+    height: 350px;
+  }
 `;
 
 const VerticalThumbs = styled.div`
-  grid-column: 1;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 400px;
+  max-height: 500px;
   overflow: auto;
   padding-right: 2px;
 
@@ -88,6 +144,10 @@ const VerticalThumbs = styled.div`
     flex-direction: row;
     max-height: initial;
     overflow: visible;
+  }
+
+  @media (max-width: 768px) {
+    max-height: 350px;
   }
 `;
 
@@ -121,17 +181,32 @@ const Thumb = styled.button`
   border-radius: 8px;
   padding: 0;
   background: transparent;
-  width: 80px;
-  height: 80px;
+  width: 90px;
+  height: 90px;
   flex: 0 0 auto;
   overflow: hidden;
   cursor: pointer;
+  transition: border-color 0.2s ease;
+
+  &:hover {
+    border-color: ${props => props.active ? '#2563eb' : '#9ca3af'};
+  }
 
   img {
     width: 100%;
     height: 100%;
     object-fit: cover;
     display: block;
+  }
+
+  @media (max-width: 1024px) {
+    width: 80px;
+    height: 80px;
+  }
+
+  @media (max-width: 768px) {
+    width: 70px;
+    height: 70px;
   }
 `;
 
@@ -165,12 +240,24 @@ const ProductLocation = styled.div`
   gap: 0.5rem;
   color: #6b7280;
   margin-bottom: 1rem;
-`;
-
-const ProductDescription = styled.p`
-  color: #374151;
-  line-height: 1.6;
-  margin-bottom: 2rem;
+  cursor: pointer;
+  padding: 0.5rem;
+  border-radius: 8px;
+  transition: all 0.2s ease;
+  
+  &:hover {
+    background: #f3f4f6;
+    color: #2563eb;
+    transform: translateY(-1px);
+  }
+  
+  svg {
+    transition: color 0.2s ease;
+  }
+  
+  &:hover svg {
+    color: #2563eb;
+  }
 `;
 
 const Divider = styled.hr`
@@ -274,14 +361,12 @@ const ProductQuantity = styled.div`
   margin-bottom: 2rem;
 `;
 
-const QuantityHeader = styled.h3`
-  font-size: 1.1rem;
-  font-weight: 600;
-  color: #1f2937;
-  margin-bottom: 0.5rem;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+const QuantitySection = styled.div`
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 1rem;
+  margin-bottom: 2rem;
 `;
 
 const QuantityInfo = styled.div`
@@ -497,8 +582,442 @@ const ViewStoreButton = styled.button`
   }
 `;
 
-const RentalForm = styled.div`
+const StoreCard = styled.div`
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 15px;
+  padding: 1.5rem;
   margin-bottom: 2rem;
+  color: white;
+  box-shadow: 0 10px 25px rgba(102, 126, 234, 0.3);
+  transition: all 0.3s ease;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+    transition: left 0.5s ease;
+  }
+  
+  &:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 20px 40px rgba(102, 126, 234, 0.4);
+    
+    &::before {
+      left: 100%;
+    }
+  }
+  
+  &:active {
+    transform: translateY(-1px);
+  }
+`;
+
+const StoreCardHeader = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+`;
+
+const StoreIcon = styled.div`
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  backdrop-filter: blur(10px);
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  transition: all 0.3s ease;
+  
+  ${StoreCard}:hover & {
+    background: rgba(255, 255, 255, 0.3);
+    border-color: rgba(255, 255, 255, 0.5);
+    transform: scale(1.1);
+  }
+`;
+
+const StoreInfo = styled.div`
+  flex: 1;
+`;
+
+const StoreTitle = styled.div`
+  font-size: 1.3rem;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+`;
+
+const StoreSubtitle = styled.div`
+  font-size: 0.9rem;
+  opacity: 0.9;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+`;
+
+const StoreAction = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  opacity: 0.8;
+  transition: opacity 0.3s ease;
+  
+  ${StoreCard}:hover & {
+    opacity: 1;
+  }
+  
+  svg {
+    transition: transform 0.3s ease;
+  }
+  
+  ${StoreCard}:hover svg {
+    transform: translateX(3px);
+  }
+`;
+
+const StoreBadge = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: linear-gradient(135deg, #8b5cf6, #a855f7);
+  color: white;
+  padding: 0.5rem 1rem;
+  border-radius: 25px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 2px 8px rgba(139, 92, 246, 0.3);
+  
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 16px rgba(139, 92, 246, 0.4);
+  }
+  
+  svg {
+    font-size: 1rem;
+  }
+`;
+
+const ProductTitleRow = styled.div`
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+`;
+
+// Новая карточка магазина под карточкой товара
+const StorePreviewCard = styled.div`
+  margin-top: 2rem;
+  padding: 1.5rem;
+  background: white;
+  border-radius: 15px;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+  cursor: pointer;
+  transition: all 0.3s ease;
+  
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+  }
+`;
+
+const StorePreviewHeader = styled.div`
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 1.5rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 2px solid #f3f4f6;
+`;
+
+const StorePreviewTitle = styled.h2`
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: #1f2937;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+`;
+
+const StorePreviewIcon = styled.div`
+  width: 2.5rem;
+  height: 2.5rem;
+  background: linear-gradient(135deg, #8b5cf6, #a855f7);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-size: 1.25rem;
+  box-shadow: 0 4px 12px rgba(139, 92, 246, 0.3);
+`;
+
+const StorePreviewInfo = styled.div`
+  flex: 1;
+  margin-left: 1.25rem;
+`;
+
+const StorePreviewName = styled.div`
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: #1f2937;
+  margin-bottom: 0.25rem;
+`;
+
+const StorePreviewLocation = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #6b7280;
+  font-size: 0.9rem;
+  margin-bottom: 0.75rem;
+`;
+
+const StorePreviewStats = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+`;
+
+const StoreStatCard = styled.div`
+  padding: 1rem;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  text-align: center;
+  transition: all 0.2s ease;
+  
+  &:hover {
+    background: #f3f4f6;
+    border-color: #d1d5db;
+  }
+`;
+
+const StoreStatValue = styled.div`
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #1f2937;
+  margin-bottom: 0.25rem;
+`;
+
+const StoreStatLabel = styled.div`
+  font-size: 0.8rem;
+  color: #6b7280;
+  font-weight: 500;
+`;
+
+const StorePreviewAction = styled.div`
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem;
+  background: linear-gradient(135deg, #f8fafc, #f1f5f9);
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  color: #475569;
+  font-weight: 500;
+  
+  span {
+    font-size: 1rem;
+  }
+  
+  svg {
+    color: #8b5cf6;
+    font-size: 1.1rem;
+  }
+`;
+
+const StorePreviewPlaceholder = styled.div`
+  margin-top: 2rem;
+  padding: 1.5rem;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  border-radius: 15px;
+  text-align: center;
+  color: #6b7280;
+  
+  svg {
+    font-size: 2.5rem;
+    margin-bottom: 0.75rem;
+    color: #9ca3af;
+  }
+  
+  div {
+    font-size: 1rem;
+  }
+`;
+
+// Секция "Товары из этой же категории"
+const RelatedProductsSection = styled.div`
+  margin-top: 2rem;
+  padding: 1.5rem;
+  background: white;
+  border-radius: 15px;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+`;
+
+const RelatedProductsHeader = styled.div`
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.5rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 2px solid #f3f4f6;
+`;
+
+const RelatedProductsTitle = styled.h2`
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: #1f2937;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+`;
+
+const RelatedProductsGrid = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 1rem;
+  
+  @media (max-width: 768px) {
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 0.75rem;
+  }
+`;
+
+const RelatedProductCard = styled.div`
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  overflow: hidden;
+  background: white;
+  transition: all 0.3s ease;
+  cursor: pointer;
+  
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+    border-color: #8b5cf6;
+  }
+`;
+
+const RelatedProductImage = styled.div`
+  height: 160px;
+  background: linear-gradient(45deg, #f3f4f6, #e5e7eb);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #9ca3af;
+  font-size: 1.5rem;
+  position: relative;
+  overflow: hidden;
+  
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+`;
+
+const RelatedProductInfo = styled.div`
+  padding: 0.75rem;
+`;
+
+const RelatedProductTitle = styled.div`
+  font-size: 1rem;
+  font-weight: 600;
+  color: #1f2937;
+  margin-bottom: 0.5rem;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+`;
+
+const RelatedProductPrice = styled.div`
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #8b5cf6;
+  margin-bottom: 0.5rem;
+`;
+
+const RelatedProductLocation = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #6b7280;
+  font-size: 0.8rem;
+  margin-bottom: 0.5rem;
+`;
+
+const RelatedProductRating = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+  color: #6b7280;
+`;
+
+const RelatedProductsLoading = styled.div`
+  text-align: center;
+  padding: 2rem;
+  color: #6b7280;
+  
+  div {
+    margin-top: 0.75rem;
+    font-size: 1rem;
+  }
+`;
+
+const RelatedProductsEmpty = styled.div`
+  text-align: center;
+  padding: 2rem;
+  color: #6b7280;
+  
+  svg {
+    font-size: 2.5rem;
+    margin-bottom: 0.75rem;
+    color: #9ca3af;
+  }
+  
+  div {
+    font-size: 1rem;
+  }
+`;
+
+const RentalForm = styled.div`
+  background: #f1f3f4;
+  border: 2px solid #d1d5db;
+  border-radius: 16px;
+  padding: 2rem;
+  margin-bottom: 2rem;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  position: relative;
+  
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, #10b981, #059669);
+    border-radius: 16px 16px 0 0;
+  }
 `;
 
 const FormGroup = styled.div`
@@ -593,37 +1112,86 @@ const BookingModal = styled.div`
 `;
 
 const ModalContent = styled.div`
-  background: white;
-  border-radius: 15px;
-  padding: 2rem;
-  max-width: 500px;
+  background: #ffffff;
+  border-radius: 20px;
+  padding: 2.5rem;
+  max-width: 550px;
   width: 90%;
   max-height: 90vh;
   overflow-y: auto;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+  border: 1px solid #e5e7eb;
+  position: relative;
 `;
 
 const ModalTitle = styled.h2`
-  margin-bottom: 1.5rem;
+  margin: 0 0 2rem 0;
   color: #1f2937;
+  font-size: 1.5rem;
+  font-weight: 700;
+  text-align: center;
+  padding-bottom: 1rem;
+  border-bottom: 2px solid #f3f4f6;
+  position: relative;
+  
+  &::before {
+    content: '📋';
+    font-size: 1.8rem;
+    display: block;
+    margin-bottom: 0.5rem;
+  }
 `;
 
 const BookingSummary = styled.div`
-  background: #f8fafc;
-  border-radius: 10px;
-  padding: 1rem;
-  margin-bottom: 1.5rem;
+  background: #f8f9fa;
+  border: 1px solid #e9ecef;
+  border-radius: 12px;
+  padding: 1.5rem;
+  margin-bottom: 2rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  position: relative;
+  
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, #10b981, #059669);
+    border-radius: 12px 12px 0 0;
+  }
 `;
 
 const SummaryRow = styled.div`
   display: flex;
   justify-content: space-between;
-  margin-bottom: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid #f1f3f4;
+  font-size: 0.95rem;
   
   &:last-child {
     margin-bottom: 0;
+    border-bottom: none;
+    font-weight: 700;
+    font-size: 1.2rem;
+    color: #10b981;
+    background: #f0fdf4;
+    border-radius: 8px;
+    padding: 1rem;
+    margin-top: 0.5rem;
+  }
+  
+  span:first-child {
+    color: #6b7280;
+    font-weight: 500;
+  }
+  
+  span:last-child {
+    color: #1f2937;
     font-weight: 600;
-    font-size: 1.1rem;
-    color: #2563eb;
   }
 `;
 
@@ -672,35 +1240,44 @@ function ProductPage() {
   const { user } = useAuth();
   
   const [product, setProduct] = useState(null);
+  const [seller, setSeller] = useState(null);
+  const [relatedProducts, setRelatedProducts] = useState([]);
+  const [relatedProductsLoading, setRelatedProductsLoading] = useState(false);
+  const [relatedProductsError, setRelatedProductsError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [rentalData, setRentalData] = useState({
     startDate: '',
     endDate: '',
     quantity: 1,
-    notes: ''
+    notes: '',
+    deliveryType: 'pickup',
+    deliveryAddress: ''
   });
   const [chatLoading, setChatLoading] = useState(false);
   const [showBookingModal, setShowBookingModal] = useState(false);
   const [bookingLoading, setBookingLoading] = useState(false);
   const [showBookedItems, setShowBookedItems] = useState(false);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
-  const [showFullDesc, setShowFullDesc] = useState(false);
-  const [isDescOpen, setIsDescOpen] = useState(true);
   const [isStockOpen, setIsStockOpen] = useState(true);
+  const [showMapModal, setShowMapModal] = useState(false);
+  const [showChatModal, setShowChatModal] = useState(false);
 
   const toAbsoluteUrl = (rawUrl) => {
     if (!rawUrl) return '';
-    const isAbsolute = /^https?:\/\//i.test(rawUrl);
-    const base = (process.env.REACT_APP_API_URL ? process.env.REACT_APP_API_URL.replace('/api', '') : window.location.origin.replace(':3000', ':3001'));
-    return isAbsolute ? rawUrl : `${base}${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}`;
+    return getProductImageUrl(rawUrl);
   };
 
-  useEffect(() => {
-    loadProduct();
-  }, [id]);
+  const formatDateForDisplay = (dateString) => {
+    if (!dateString) return '';
+    const date = new Date(dateString);
+    const day = date.getDate().toString().padStart(2, '0');
+    const month = (date.getMonth() + 1).toString().padStart(2, '0');
+    const year = date.getFullYear();
+    return `${day}.${month}.${year}`;
+  };
 
-  const loadProduct = async () => {
+  const loadProduct = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -709,6 +1286,11 @@ function ProductPage() {
       
       if (response.data.success) {
         setProduct(response.data.product);
+        
+        // Если нет данных о продавце в товаре, попробуем загрузить их отдельно
+        if (!response.data.product.seller && response.data.product.seller_id) {
+          await loadSeller(response.data.product.seller_id);
+        }
       } else {
         setError('Товар не найден');
       }
@@ -718,7 +1300,83 @@ function ProductPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
+
+  const loadSeller = useCallback(async (sellerId) => {
+    try {
+      const response = await sellersAPI.getSeller(sellerId);
+      if (response.data.success) {
+        setSeller(response.data.seller);
+      }
+    } catch (error) {
+      console.error('Ошибка загрузки продавца:', error);
+    }
+  }, []);
+
+  const loadRelatedProducts = useCallback(async (categoryId, currentProductId) => {
+    if (!categoryId) return;
+    
+    try {
+      setRelatedProductsLoading(true);
+      setRelatedProductsError(null);
+      
+      console.log('🔍 Загрузка товаров из категории:', categoryId);
+      console.log('🚫 Исключаем товар:', currentProductId);
+      
+      const response = await productsAPI.getProducts({
+        category_id: categoryId,
+        limit: 6, // Показываем максимум 6 товаров
+        exclude: currentProductId // Исключаем текущий товар
+      });
+      
+      console.log('📡 API ответ:', response.data);
+      
+      if (response.data.success) {
+        // Фильтруем текущий товар из списка
+        const filteredProducts = response.data.products.filter(
+          p => p.id !== currentProductId
+        );
+        
+        console.log('✅ Отфильтрованные товары:', filteredProducts);
+        console.log('📊 Структура первого товара:', filteredProducts[0]);
+        
+        setRelatedProducts(filteredProducts);
+      }
+    } catch (error) {
+      console.error('❌ Ошибка загрузки товаров из той же категории:', error);
+      setRelatedProductsError('Не удалось загрузить товары из той же категории');
+    } finally {
+      setRelatedProductsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadProduct();
+  }, [loadProduct]);
+
+  // Дополнительный useEffect для загрузки данных о продавце
+  useEffect(() => {
+    if (product && product.seller_id && !product.seller && !seller) {
+      loadSeller(product.seller_id);
+    }
+  }, [product, seller, loadSeller]);
+
+  useEffect(() => {
+    if (product && product.category_id) {
+      loadRelatedProducts(product.category_id, product.id);
+    }
+  }, [product, loadRelatedProducts]);
+
+  // Устанавливаем тип доставки по умолчанию в зависимости от товара
+  useEffect(() => {
+    if (product && product.delivery_type) {
+      setRentalData(prev => ({
+        ...prev,
+        deliveryType: product.delivery_type === 'delivery' ? 'delivery' : 
+                     product.delivery_type === 'both' ? 'pickup' : 'pickup'
+      }));
+    }
+  }, [product]);
 
   useEffect(() => {
     setActiveImageIdx(0);
@@ -745,6 +1403,27 @@ function ProductPage() {
 
     if (new Date(rentalData.startDate) >= new Date(rentalData.endDate)) {
       alert('Дата окончания должна быть позже даты начала');
+      return;
+    }
+
+    // Проверяем минимальный срок аренды
+    const startDate = new Date(rentalData.startDate);
+    const endDate = new Date(rentalData.endDate);
+    const days = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24));
+    
+    if (product.min_rental_days && days < product.min_rental_days) {
+      alert(`Минимальный срок аренды для этого товара: ${product.min_rental_days} дней. Вы выбрали: ${days} дней.`);
+      return;
+    }
+    
+    // Проверяем максимальный срок аренды (если установлен)
+    if (product.max_rental_days && days > product.max_rental_days) {
+      alert(`Максимальный срок аренды для этого товара: ${product.max_rental_days} дней. Вы выбрали: ${days} дней.`);
+      return;
+    }
+
+    if (rentalData.deliveryType === 'delivery' && !rentalData.deliveryAddress.trim()) {
+      alert('Для доставки необходимо указать адрес');
       return;
     }
 
@@ -789,14 +1468,16 @@ function ProductPage() {
         startDate: rentalData.startDate,
         endDate: rentalData.endDate,
         quantity: rentalData.quantity,
-        notes: rentalData.notes
+        notes: rentalData.notes,
+        contractType: rentalData.deliveryType, // Переименовываем deliveryType в contractType
+        deliveryAddress: rentalData.deliveryAddress
       });
 
       if (response.data.success) {
         alert('Черновик бронирования создан! Теперь вы можете отправить его продавцу.');
         setShowBookingModal(false);
-        // Можно перенаправить на страницу бронирований
-        navigate('/bookings');
+        // Перенаправляем на страницу личного кабинета клиента с открытой вкладкой бронирований
+        navigate('/client?tab=bookings');
       } else {
         alert('Ошибка создания бронирования: ' + response.data.error);
       }
@@ -837,21 +1518,14 @@ function ProductPage() {
       return;
     }
 
-    try {
-      setChatLoading(true);
-      const response = await messagesAPI.initiateChat(id);
-      
-      if (response.data.success) {
-        // Теперь используем chat_id для навигации
-        navigate(`/chat?chatId=${response.data.chat.chat_id}`);
-      } else {
-        alert('Ошибка создания чата: ' + response.data.error);
-      }
-    } catch (error) {
-      console.error('Ошибка инициации чата:', error);
-      alert('Ошибка создания чата. Попробуйте позже.');
-    } finally {
-      setChatLoading(false);
+    // Открываем модальное окно чата
+    setShowChatModal(true);
+  };
+
+  const handleStoreClick = (sellerInfo) => {
+    // Переходим в магазин продавца
+    if (seller?.id) {
+      navigate(`/sellers/${seller.id}/store`);
     }
   };
 
@@ -862,12 +1536,18 @@ function ProductPage() {
     const endDate = new Date(rentalData.endDate);
     const days = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24));
     
-    return (product.price_per_day * days * rentalData.quantity).toFixed(2);
+    const rentalCost = product.price_per_day * days * rentalData.quantity;
+    const deliveryCost = (rentalData.deliveryType === 'delivery' && product.delivery_cost) ? 
+                        parseFloat(product.delivery_cost) : 0;
+    
+    return (rentalCost + deliveryCost).toFixed(2);
   };
 
   const renderStars = (rating) => {
+    // Убеждаемся, что rating - это число
+    const numericRating = typeof rating === 'number' ? rating : parseFloat(rating) || 0;
     return Array.from({ length: 5 }, (_, i) => (
-      <FaStar key={i} className={`star ${i < rating ? 'filled' : ''}`} />
+      <FaStar key={i} className={`star ${i < numericRating ? 'filled' : ''}`} />
     ));
   };
 
@@ -912,51 +1592,183 @@ function ProductPage() {
       </ProductHeader>
 
       <ProductContent>
-        <Gallery>
-          <VerticalThumbs>
-            {(() => {
-              const imagesList = (product.images && product.images.length > 0)
-                ? product.images
-                : (product.primary_image ? [{ image_url: product.primary_image }] : []);
-              return imagesList.map((img, i) => (
-                <Thumb key={img.id || i} active={i === activeImageIdx} onClick={() => setActiveImageIdx(i)}>
-                  <img src={toAbsoluteUrl(img.image_url || img)} alt={`${product.title} #${i+1}`} />
-                </Thumb>
-              ));
-            })()}
-          </VerticalThumbs>
+        <GalleryContainer>
+          <Gallery>
+            <VerticalThumbs>
+              {(() => {
+                const imagesList = (product.images && product.images.length > 0)
+                  ? product.images
+                  : (product.primary_image ? [{ image_url: product.primary_image }] : []);
+                return imagesList.map((img, i) => (
+                  <Thumb key={img.id || i} active={i === activeImageIdx} onClick={() => setActiveImageIdx(i)}>
+                    <img src={toAbsoluteUrl(img.image_url || img)} alt={`${product.title} #${i+1}`} />
+                  </Thumb>
+                ));
+              })()}
+            </VerticalThumbs>
 
-          <div style={{ gridColumn: 2 }}>
-          <MainImage>
-            {(() => {
-              const imagesList = (product.images && product.images.length > 0)
-                ? product.images.map(i => toAbsoluteUrl(i.image_url))
-                : (product.primary_image ? [toAbsoluteUrl(product.primary_image)] : []);
-              const current = imagesList[activeImageIdx];
-              if (!current) return '🖼️';
-              return <img src={current} alt={product.title} />;
-            })()}
-            {product.images && product.images.length > 1 && (
-              <>
-                <ArrowButton className="left" onClick={() => setActiveImageIdx((idx) => {
-                  const max = product.images.length - 1;
-                  return idx <= 0 ? max : idx - 1;
-                })} aria-label="Предыдущее фото">
-                  <FaChevronLeft />
-                </ArrowButton>
-                <ArrowButton className="right" onClick={() => setActiveImageIdx((idx) => {
-                  const max = product.images.length - 1;
-                  return idx >= max ? 0 : idx + 1;
-                })} aria-label="Следующее фото">
-                  <FaChevronRight />
-                </ArrowButton>
-              </>
-            )}
-          </MainImage>
-          </div>
-        </Gallery>
+            <MainImage>
+              {(() => {
+                const imagesList = (product.images && product.images.length > 0)
+                  ? product.images.map(i => toAbsoluteUrl(i.image_url))
+                  : (product.primary_image ? [toAbsoluteUrl(product.primary_image)] : []);
+                const current = imagesList[activeImageIdx];
+                if (!current) return '🖼️';
+                return <img src={current} alt={product.title} />;
+              })()}
+              {product.images && product.images.length > 1 && (
+                <>
+                  <ArrowButton className="left" onClick={() => setActiveImageIdx((idx) => {
+                    const max = product.images.length - 1;
+                    return idx <= 0 ? max : idx - 1;
+                  })} aria-label="Предыдущее фото">
+                    <FaChevronLeft />
+                  </ArrowButton>
+                  <ArrowButton className="right" onClick={() => setActiveImageIdx((idx) => {
+                    const max = product.images.length - 1;
+                    return idx >= max ? 0 : idx + 1;
+                  })} aria-label="Следующее фото">
+                    <FaChevronRight />
+                  </ArrowButton>
+                </>
+              )}
+            </MainImage>
+          </Gallery>
+          
+          <DescriptionContainer>
+            {/* Блок бронирования товара */}
+            <RentalForm>
+              <h3 style={{ 
+                margin: '0 0 1.5rem 0', 
+                fontSize: '1.3rem', 
+                fontWeight: '700', 
+                color: '#1f2937',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.75rem',
+                paddingBottom: '0.75rem',
+                borderBottom: '2px solid #e5e7eb'
+              }}>
+                <div style={{
+                  background: 'linear-gradient(135deg, #10b981, #059669)',
+                  borderRadius: '8px',
+                  padding: '8px',
+                  color: 'white',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}>
+                  <FaShoppingCart />
+                </div>
+                Бронирование товара
+              </h3>
+              
+              <FormGroup>
+                <Label>Дата начала</Label>
+                <Input
+                  type="date"
+                  name="startDate"
+                  value={rentalData.startDate}
+                  onChange={handleInputChange}
+                  min={new Date().toISOString().split('T')[0]}
+                />
+              </FormGroup>
+              
+              <FormGroup>
+                <Label>Дата окончания</Label>
+                <Input
+                  type="date"
+                  name="endDate"
+                  value={rentalData.endDate}
+                  onChange={handleInputChange}
+                  min={rentalData.startDate || new Date().toISOString().split('T')[0]}
+                />
+              </FormGroup>
+              
+              <FormGroup>
+                <Label>Количество</Label>
+                <Input
+                  type="number"
+                  name="quantity"
+                  value={rentalData.quantity}
+                  onChange={handleInputChange}
+                  min="1"
+                  max={product.available_quantity || product.quantity || 1}
+                  title={`Максимальное количество: ${product.available_quantity || product.quantity || 1} шт.`}
+                />
+              </FormGroup>
+
+              {/* Современный селектор доставки */}
+              <DeliverySelector
+                deliveryType={product.delivery_type}
+                selectedDeliveryType={rentalData.deliveryType}
+                onDeliveryTypeChange={(type) => setRentalData(prev => ({ 
+                  ...prev, 
+                  deliveryType: type,
+                  deliveryAddress: type === 'pickup' ? '' : prev.deliveryAddress
+                }))}
+                deliveryCost={product.delivery_cost}
+                deliveryRadius={product.delivery_radius}
+              />
+
+              {/* Автодополнение адреса */}
+              {rentalData.deliveryType === 'delivery' && (
+                <AddressAutocomplete
+                  value={rentalData.deliveryAddress}
+                  onChange={(address, suggestion) => setRentalData(prev => ({
+                    ...prev,
+                    deliveryAddress: address
+                  }))}
+                  placeholder="Начните вводить адрес доставки..."
+                  required
+                />
+              )}
+
+              <FormGroup>
+                <Label>Примечания (необязательно)</Label>
+                <Input
+                  as="textarea"
+                  name="notes"
+                  value={rentalData.notes}
+                  onChange={handleInputChange}
+                  placeholder="Дополнительная информация для продавца..."
+                  rows="3"
+                />
+              </FormGroup>
+
+              <div style={{ textAlign: 'center', marginBottom: '1rem', fontSize: '1.2rem', fontWeight: '600', color: '#1f2937' }}>
+                Итого: {calculateTotalPrice()} ₽
+              </div>
+
+              <Button 
+                className="primary"
+                onClick={() => setShowBookingModal(true)}
+                disabled={!rentalData.startDate || !rentalData.endDate}
+              >
+                <FaShoppingCart />
+                Забронировать
+              </Button>
+            </RentalForm>
+
+
+          </DescriptionContainer>
+        </GalleryContainer>
         <ProductInfo>
-          <ProductTitle>{product.title}</ProductTitle>
+          <ProductTitleRow>
+            <ProductTitle>{product.title}</ProductTitle>
+            {(product.seller || product.seller_id || product.user || product.owner || seller) && (
+              <StoreBadge onClick={() => {
+                const sellerId = product.seller?.id || product.seller_id || product.user?.id || product.owner?.id || seller?.id;
+                navigate(`/seller/${sellerId}`);
+              }}>
+                <FaStore />
+                Магазин
+              </StoreBadge>
+            )}
+          </ProductTitleRow>
+          
+          {/* Отладочная информация */}
+          
           <ProductPrice>{product.price_per_day} ₽/день</ProductPrice>
           {/* Критичные бейджи */}
           {(() => {
@@ -984,35 +1796,47 @@ function ProductPage() {
               <Tag title="Залог"><FaShieldAlt /> залог {product.deposit_amount} ₽</Tag>
             ) : null}
           </TagsRow>
-          <ProductLocation>
+          <ProductLocation onClick={() => setShowMapModal(true)}>
             <FaMapMarkerAlt />
-            {product.pickup_address || 'Адрес не указан'}
+            {product.seller_city || product.pickup_address || 'Адрес не указан'}
           </ProductLocation>
+          
           <Divider />
-          <Section>
-            <SectionTitle>
-              <FaInfoCircle /> Описание
-              <button onClick={() => setIsDescOpen(o => !o)} style={{ marginLeft: 'auto', background: 'transparent', border: 'none', cursor: 'pointer', color: '#374151' }} aria-label="Переключить описание">
-                {isDescOpen ? <FaChevronUp /> : <FaChevronDown />}
-              </button>
-            </SectionTitle>
-            {isDescOpen && (
-              <>
-                <ProductDescription>
-                  {product.description ? (
-                    showFullDesc || product.description.length <= 300
-                      ? product.description
-                      : product.description.substring(0, 300) + '…'
-                  ) : 'Описание не указано'}
-                </ProductDescription>
-                {product.description && product.description.length > 300 && (
-                  <button onClick={() => setShowFullDesc(v => !v)} style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #e5e7eb', background: '#f9fafb', cursor: 'pointer' }}>
-                    {showFullDesc ? 'Свернуть текст' : 'Читать полностью'}
-                  </button>
-                )}
-              </>
+          
+          {/* Описание товара */}
+          <div style={{ width: '100%', margin: 0 }}>
+            <ProductDescription 
+              description={product.description}
+              onWriteToSeller={handleWriteToSeller}
+              onAddToFavorites={() => {}} // TODO: Реализовать функцию добавления в избранное
+              chatLoading={chatLoading}
+              user={user}
+            />
+
+            {/* Габариты товара */}
+            {product && (product.dimensions || product.weight) && (
+              <DimensionsBlock>
+                <DimensionsTitle>📏 Габариты:</DimensionsTitle>
+                {(() => {
+                  let dims = {};
+                  try {
+                    dims = typeof product.dimensions === 'string' ? JSON.parse(product.dimensions) : (product.dimensions || {});
+                  } catch {}
+                  const entries = Object.entries(dims).filter(([_, v]) => v !== null && v !== undefined && v !== '');
+                  return (
+                    <>
+                      {entries.map(([k, v]) => (
+                        <DimensionRow key={k}>• {k}: {v} см</DimensionRow>
+                      ))}
+                      {product.weight !== null && product.weight !== undefined && product.weight !== '' && (
+                        <DimensionRow>• Вес: {product.weight} кг</DimensionRow>
+                      )}
+                    </>
+                  );
+                })()}
+              </DimensionsBlock>
             )}
-          </Section>
+          </div>
           
           <Section>
             <SectionTitle>
@@ -1080,88 +1904,12 @@ function ProductPage() {
             )}
           </Section>
           
-          <Section>
-            <SectionTitle>Бронирование</SectionTitle>
-          <RentalForm>
-            <FormGroup>
-              <Label>Дата начала</Label>
-              <Input
-                type="date"
-                name="startDate"
-                value={rentalData.startDate}
-                onChange={handleInputChange}
-                min={new Date().toISOString().split('T')[0]}
-              />
-            </FormGroup>
-            
-            <FormGroup>
-              <Label>Дата окончания</Label>
-              <Input
-                type="date"
-                name="endDate"
-                value={rentalData.endDate}
-                onChange={handleInputChange}
-                min={rentalData.startDate || new Date().toISOString().split('T')[0]}
-              />
-            </FormGroup>
-            
-            <FormGroup>
-              <Label>Количество</Label>
-              <Input
-                type="number"
-                name="quantity"
-                value={rentalData.quantity}
-                onChange={handleInputChange}
-                min="1"
-                max={product.available_quantity || product.quantity || 1}
-                title={`Максимальное количество: ${product.available_quantity || product.quantity || 1} шт.`}
-              />
-            </FormGroup>
 
-            <FormGroup>
-              <Label>Примечания (необязательно)</Label>
-              <Input
-                as="textarea"
-                name="notes"
-                value={rentalData.notes}
-                onChange={handleInputChange}
-                placeholder="Дополнительная информация для продавца..."
-                rows="3"
-              />
-            </FormGroup>
-
-            <div style={{ textAlign: 'center', marginBottom: '1rem', fontSize: '1.2rem', fontWeight: '600' }}>
-              Итого: {calculateTotalPrice()} ₽
-            </div>
-
-            <Button 
-              className="primary"
-              onClick={() => setShowBookingModal(true)}
-              disabled={!rentalData.startDate || !rentalData.endDate}
-            >
-              <FaShoppingCart />
-              Забронировать
-            </Button>
-            
-            <Button 
-              className="secondary"
-              onClick={handleWriteToSeller}
-              disabled={chatLoading || !user || user.role !== 'client'}
-            >
-              <FaComments />
-              {chatLoading ? 'Создание чата...' : 'Написать продавцу'}
-            </Button>
-            
-            <Button className="secondary">
-              <FaHeart />
-              В избранное
-            </Button>
-          </RentalForm>
-          </Section>
 
           {product.seller && (
             <>
               <Divider />
+              
               <SellerInfo>
                 <SellerHeader>
                   <SellerAvatar>
@@ -1177,9 +1925,15 @@ function ProductPage() {
                     </SellerLocation>
                     <SellerRating>
                       <div className="stars">
-                        {renderStars(product.seller.rating || 0)}
+                        {renderStars((() => {
+                          const rating = product.seller.rating || 0;
+                          return typeof rating === 'number' ? rating : parseFloat(rating) || 0;
+                        })())}
                       </div>
-                      <span>({(product.seller.rating || 0).toFixed(1)})</span>
+                      <span>({(() => {
+                        const rating = product.seller.rating || 0;
+                        return typeof rating === 'number' ? rating.toFixed(1) : '0.0';
+                      })()})</span>
                     </SellerRating>
                   </SellerDetails>
                 </SellerHeader>
@@ -1205,7 +1959,7 @@ function ProductPage() {
               </SummaryRow>
               <SummaryRow>
                 <span>Даты:</span>
-                <span>{rentalData.startDate} - {rentalData.endDate}</span>
+                <span>{formatDateForDisplay(rentalData.startDate)} - {formatDateForDisplay(rentalData.endDate)}</span>
               </SummaryRow>
               <SummaryRow>
                 <span>Количество дней:</span>
@@ -1219,6 +1973,24 @@ function ProductPage() {
                 <span>Стоимость за день:</span>
                 <span>{product.price_per_day} ₽</span>
               </SummaryRow>
+              <SummaryRow>
+                <span>Способ получения:</span>
+                <span>{rentalData.deliveryType === 'delivery' ? 'Доставка' : 'Самовывоз'}</span>
+              </SummaryRow>
+              {rentalData.deliveryType === 'delivery' && (
+                <>
+                  <SummaryRow>
+                    <span>Адрес доставки:</span>
+                    <span style={{ maxWidth: '200px', wordWrap: 'break-word' }}>{rentalData.deliveryAddress}</span>
+                  </SummaryRow>
+                  {product.delivery_cost > 0 && (
+                    <SummaryRow>
+                      <span>Стоимость доставки:</span>
+                      <span>{product.delivery_cost} ₽</span>
+                    </SummaryRow>
+                  )}
+                </>
+              )}
               <SummaryRow>
                 <span>Итого:</span>
                 <span>{calculateTotalPrice()} ₽</span>
@@ -1245,8 +2017,254 @@ function ProductPage() {
         </BookingModal>
       )}
 
+      {/* Карточка магазина */}
+      {(product.seller || product.seller_id || product.user || product.owner || seller) && (
+        <StorePreviewCard onClick={() => {
+          const sellerId = product.seller?.id || product.seller_id || product.user?.id || product.owner?.id || seller?.id;
+          navigate(`/seller/${sellerId}`);
+        }}>
+          <StorePreviewHeader>
+            <StorePreviewTitle>
+              <StorePreviewIcon>
+                <FaStore />
+              </StorePreviewIcon>
+              Магазин
+            </StorePreviewTitle>
+          </StorePreviewHeader>
+          
+          <StorePreviewInfo>
+            <StorePreviewName>
+              {product.seller?.name || product.user?.name || product.owner?.name || seller?.name || 'Продавец'}
+            </StorePreviewName>
+            
+            <StorePreviewLocation>
+              <FaMapMarkerAlt />
+              {product.seller?.location || product.user?.location || product.owner?.location || seller?.location || 'Локация не указана'}
+            </StorePreviewLocation>
+            
+            <StorePreviewStats>
+              <StoreStatCard>
+                <StoreStatValue>
+                  {(() => {
+                    const rating = product.seller?.rating || product.user?.rating || product.owner?.rating || seller?.rating || 0;
+                    return typeof rating === 'number' ? rating.toFixed(1) : '0.0';
+                  })()}
+                </StoreStatValue>
+                <StoreStatLabel>Рейтинг</StoreStatLabel>
+              </StoreStatCard>
+              
+              <StoreStatCard>
+                <StoreStatValue>
+                  {(() => {
+                    const rating = product.seller?.rating || product.user?.rating || product.owner?.rating || seller?.rating || 0;
+                    return typeof rating === 'number' ? rating : parseFloat(rating) || 0;
+                  })()}
+                </StoreStatValue>
+                <StoreStatLabel>Звезды</StoreStatLabel>
+                <div style={{ marginTop: '0.5rem' }}>
+                  {renderStars((() => {
+                    const rating = product.seller?.rating || product.user?.rating || product.owner?.rating || seller?.rating || 0;
+                    return typeof rating === 'number' ? rating : parseFloat(rating) || 0;
+                  })())}
+                </div>
+              </StoreStatCard>
+              
+              <StoreStatCard>
+                <StoreStatValue>
+                  {product.seller?.products_count || product.user?.products_count || product.owner?.products_count || seller?.products_count || '∞'}
+                </StoreStatValue>
+                <StoreStatLabel>Товаров</StoreStatLabel>
+              </StoreStatCard>
+              
+              <StoreStatCard>
+                <StoreStatValue>
+                  {product.seller?.orders_count || product.user?.orders_count || product.owner?.orders_count || seller?.orders_count || '∞'}
+                </StoreStatValue>
+                <StoreStatLabel>Заказов</StoreStatLabel>
+              </StoreStatCard>
+            </StorePreviewStats>
+            
+            <StorePreviewAction>
+              <span>Кликните для перехода в магазин</span>
+              <FaArrowLeft style={{ transform: 'rotate(180deg)' }} />
+            </StorePreviewAction>
+          </StorePreviewInfo>
+        </StorePreviewCard>
+      )}
+      
+      {/* Если продавец не найден, показываем заглушку */}
+      {!product.seller && !product.seller_id && !product.user && !product.owner && !seller && (
+        <StorePreviewPlaceholder>
+          <FaStore />
+          <div>Информация о продавце загружается...</div>
+        </StorePreviewPlaceholder>
+      )}
+
+      {/* Товары из этой же категории */}
+      {product && product.category_id && (
+        <RelatedProductsSection>
+          <RelatedProductsHeader>
+            <RelatedProductsTitle>
+              🏷️ Товары из этой же категории
+            </RelatedProductsTitle>
+          </RelatedProductsHeader>
+          
+          {relatedProductsLoading ? (
+            <RelatedProductsLoading>
+              <div>Загрузка товаров из той же категории...</div>
+            </RelatedProductsLoading>
+          ) : relatedProductsError ? (
+            <RelatedProductsEmpty>
+              <div>⚠️</div>
+              <div>{relatedProductsError}</div>
+            </RelatedProductsEmpty>
+          ) : relatedProducts.length > 0 ? (
+            <RelatedProductsGrid>
+              {relatedProducts.map((relatedProduct) => {
+                console.log('🎯 Рендер карточки товара:', relatedProduct);
+                console.log('🖼️ Структура изображений:', {
+                  main_image: relatedProduct.main_image,
+                  primary_image: relatedProduct.primary_image,
+                  image: relatedProduct.image,
+                  images: relatedProduct.images,
+                  images_count: relatedProduct.images_count
+                });
+                return (
+                  <RelatedProductCard 
+                    key={relatedProduct.id}
+                    onClick={() => navigate(`/product/${relatedProduct.id}`)}
+                  >
+                  <RelatedProductImage>
+                    {(() => {
+                      // Проверяем различные варианты изображений
+                      let imageUrl = null;
+                      
+                      // Приоритет 1: main_image (если есть)
+                      if (relatedProduct.main_image) {
+                        imageUrl = relatedProduct.main_image;
+                      }
+                      // Приоритет 2: primary_image (если есть)
+                      else if (relatedProduct.primary_image) {
+                        imageUrl = relatedProduct.primary_image;
+                      }
+                      // Приоритет 3: image (если есть)
+                      else if (relatedProduct.image) {
+                        imageUrl = relatedProduct.image;
+                      }
+                      // Приоритет 4: первое изображение из массива images
+                      else if (relatedProduct.images && relatedProduct.images.length > 0) {
+                        const firstImage = relatedProduct.images[0];
+                        // Проверяем различные поля в объекте изображения
+                        imageUrl = firstImage.image_url || 
+                                  firstImage.url || 
+                                  firstImage.path || 
+                                  firstImage.filename ||
+                                  firstImage.id; // Используем id как fallback
+                      }
+                      
+                      if (imageUrl) {
+                        // Если это URL, используем как есть
+                        if (imageUrl.startsWith('http')) {
+                          return <img src={imageUrl} alt={relatedProduct.title} />;
+                        }
+                        // Если это путь, добавляем базовый URL API
+                        else {
+                          const fullUrl = `${process.env.REACT_APP_API_URL || 'http://localhost:3001'}/${imageUrl.replace(/^\/+/, '')}`;
+                          return <img src={fullUrl} alt={relatedProduct.title} />;
+                        }
+                      }
+                      
+                      return '🖼️';
+                    })()}
+                  </RelatedProductImage>
+                  
+                  <RelatedProductInfo>
+                    <RelatedProductTitle>{relatedProduct.title}</RelatedProductTitle>
+                    <RelatedProductPrice>{relatedProduct.price_per_day} ₽/день</RelatedProductPrice>
+                    
+                    {(relatedProduct.seller_city || relatedProduct.pickup_address) && (
+                      <RelatedProductLocation>
+                        <FaMapMarkerAlt />
+                        {relatedProduct.seller_city || relatedProduct.pickup_address}
+                      </RelatedProductLocation>
+                    )}
+                    
+                    {(() => {
+                      // Проверяем различные варианты рейтинга
+                      let rating = null;
+                      
+                      // Приоритет 1: rating (может быть строкой или числом)
+                      if (relatedProduct.rating !== undefined && relatedProduct.rating !== null) {
+                        rating = parseFloat(relatedProduct.rating) || 0;
+                      }
+                      // Приоритет 2: avg_rating
+                      else if (relatedProduct.avg_rating !== undefined && relatedProduct.avg_rating !== null) {
+                        rating = parseFloat(relatedProduct.avg_rating) || 0;
+                      }
+                      // Приоритет 3: average_rating
+                      else if (relatedProduct.average_rating !== undefined && relatedProduct.average_rating !== null) {
+                        rating = parseFloat(relatedProduct.average_rating) || 0;
+                      }
+                      // Приоритет 4: вычисление из reviews
+                      else if (relatedProduct.reviews && relatedProduct.reviews.length > 0) {
+                        rating = relatedProduct.reviews.reduce((sum, review) => sum + (parseFloat(review.rating) || 0), 0) / relatedProduct.reviews.length;
+                      }
+                      
+                      if (rating && rating > 0) {
+                        return (
+                          <RelatedProductRating>
+                            <div style={{ display: 'flex', gap: '0.25rem' }}>
+                              {renderStars(rating)}
+                            </div>
+                            <span>({rating.toFixed(1)})</span>
+                            {(() => {
+                              // Показываем количество отзывов, если доступно
+                              const reviewsCount = relatedProduct.reviews_count || 
+                                                 relatedProduct.reviews?.length || 
+                                                 relatedProduct.total_reviews;
+                              if (reviewsCount && reviewsCount > 0) {
+                                return <span style={{ marginLeft: '0.5rem', color: '#6b7280' }}>• {reviewsCount} отзывов</span>;
+                              }
+                              return null;
+                            })()}
+                          </RelatedProductRating>
+                        );
+                      }
+                      return null;
+                    })()}
+                  </RelatedProductInfo>
+                </RelatedProductCard>
+              );
+            })}
+            </RelatedProductsGrid>
+          ) : (
+            <RelatedProductsEmpty>
+              <div>📦</div>
+              <div>В этой категории пока нет других товаров</div>
+            </RelatedProductsEmpty>
+          )}
+        </RelatedProductsSection>
+      )}
+
       {/* Отзывы о товаре */}
       <ProductReviews productId={id} productTitle={product.title} />
+      
+      {/* Модальное окно с картой адреса */}
+      <FreeAddressMapModal
+        isOpen={showMapModal}
+        onClose={() => setShowMapModal(false)}
+        address={product?.pickup_address}
+        productTitle={product?.title}
+      />
+
+      {/* Модальное окно чата */}
+      <ChatModal
+        isOpen={showChatModal}
+        onClose={() => setShowChatModal(false)}
+        productId={id}
+        sellerInfo={seller}
+        onStoreClick={handleStoreClick}
+      />
     </ProductContainer>
   );
 }

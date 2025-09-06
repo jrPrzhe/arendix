@@ -4,8 +4,8 @@ import { categoriesAPI } from '../utils/api';
 
 const CategoriesContainer = styled.div`
   width: 100%;
-  min-width: 1200px;
-  margin-bottom: 2rem;
+  max-width: calc(5 * 300px + 4 * 16px);
+  margin: 0 auto 2rem auto;
   background: var(--bg-secondary);
   border-radius: 8px;
   padding: 16px;
@@ -13,7 +13,19 @@ const CategoriesContainer = styled.div`
   border: 1px solid var(--border-primary);
   
   @media (max-width: 1200px) {
-    min-width: 100%;
+    max-width: calc(4 * 300px + 3 * 16px);
+  }
+  
+  @media (max-width: 1024px) {
+    max-width: calc(3 * 300px + 2 * 16px);
+  }
+  
+  @media (max-width: 768px) {
+    max-width: calc(2 * 300px + 1 * 16px);
+  }
+  
+  @media (max-width: 480px) {
+    max-width: 300px;
   }
 `;
 
@@ -99,15 +111,12 @@ const SortButton = styled.button`
   position: relative;
   display: flex;
   align-items: center;
-  text-align: center;
+  gap: 8px;
   color: var(--text-secondary);
   font-size: 14px;
   font-weight: 500;
-  gap: 6px;
-  margin-left: auto;
-  margin-bottom: 0;
   white-space: nowrap;
-  flex-shrink: 0;
+  margin-left: auto;
   
   &:hover {
     color: var(--accent-warning);
@@ -115,8 +124,70 @@ const SortButton = styled.button`
 `;
 
 const SortIcon = styled.span`
-  font-size: 24px;
-  line-height: 1;
+  font-size: 16px;
+`;
+
+const WorkingFilterToggle = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 16px;
+  padding: 8px 12px;
+  background: var(--bg-tertiary);
+  border-radius: 8px;
+  border: 1px solid var(--border-primary);
+  
+  .toggle-label {
+    font-size: 13px;
+    color: var(--text-secondary);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+`;
+
+const ToggleSwitch = styled.label`
+  position: relative;
+  display: inline-block;
+  width: 44px;
+  height: 24px;
+  
+  input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+  }
+  
+  .slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: #ccc;
+    transition: 0.3s;
+    border-radius: 24px;
+    
+    &:before {
+      position: absolute;
+      content: "";
+      height: 18px;
+      width: 18px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      transition: 0.3s;
+      border-radius: 50%;
+    }
+  }
+  
+  input:checked + .slider {
+    background-color: var(--accent-warning);
+  }
+  
+  input:checked + .slider:before {
+    transform: translateX(20px);
+  }
 `;
 
 const SortModal = styled.div`
@@ -239,7 +310,7 @@ const CategoriesDropdown = styled.div`
   }
 `;
 
-const CategoriesFilter = ({ onCategoryChange, onSortChange, selectedCategory, selectedSort, sellersCount = 0 }) => {
+const CategoriesFilter = ({ onCategoryChange, onSortChange, onWorkingFilterChange, onDeliveryFilterChange, selectedCategory, selectedSort, sellersCount = 0, workingFilterEnabled = false, deliveryFilterEnabled = false }) => {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showSortModal, setShowSortModal] = useState(false);
@@ -289,6 +360,14 @@ const CategoriesFilter = ({ onCategoryChange, onSortChange, selectedCategory, se
 
   const toggleShowAllCategories = () => {
     setShowAllCategories(!showAllCategories);
+  };
+
+  const handleWorkingFilterToggle = () => {
+    onWorkingFilterChange(!workingFilterEnabled);
+  };
+
+  const handleDeliveryFilterToggle = () => {
+    onDeliveryFilterChange(!deliveryFilterEnabled);
   };
 
   if (loading) {
@@ -354,6 +433,30 @@ const CategoriesFilter = ({ onCategoryChange, onSortChange, selectedCategory, se
             Ещё
           </CategoryButton>
         )}
+        
+        <WorkingFilterToggle>
+          <span className="toggle-label">Только рабочие</span>
+          <ToggleSwitch>
+            <input
+              type="checkbox"
+              checked={workingFilterEnabled}
+              onChange={handleWorkingFilterToggle}
+            />
+            <span className="slider"></span>
+          </ToggleSwitch>
+        </WorkingFilterToggle>
+        
+        <WorkingFilterToggle>
+          <span className="toggle-label">Доставка</span>
+          <ToggleSwitch>
+            <input
+              type="checkbox"
+              checked={deliveryFilterEnabled}
+              onChange={handleDeliveryFilterToggle}
+            />
+            <span className="slider"></span>
+          </ToggleSwitch>
+        </WorkingFilterToggle>
         
         <SortButton onClick={() => setShowSortModal(true)}>
           <SortIcon>⚙️</SortIcon>

@@ -189,6 +189,10 @@ const AddProductModal = ({ isOpen, onClose, onProductAdded }) => {
   const [success, setSuccess] = useState('');
   const [images, setImages] = useState([]);
   const [dragOver, setDragOver] = useState(false);
+  const [dimensionFields, setDimensionFields] = useState([]);
+  const [dimensions, setDimensions] = useState({});
+  const [weight, setWeight] = useState('');
+  const [weightOptional, setWeightOptional] = useState(true);
 
   // Загрузка категорий и адресов при открытии модального окна
   useEffect(() => {
@@ -209,11 +213,44 @@ const AddProductModal = ({ isOpen, onClose, onProductAdded }) => {
     }
   };
 
+  const loadCategoryDimensions = async (categoryId) => {
+    if (!categoryId) {
+      setDimensionFields([]);
+      setDimensions({});
+      return;
+    }
+    try {
+      const resp = await categoriesAPI.getCategoryDimensions(categoryId);
+      if (resp.data.success) {
+        setDimensionFields(resp.data.fields || []);
+        setWeightOptional(resp.data.weight_optional !== false);
+        // Сбрасываем значения при смене категории
+        const init = {};
+        (resp.data.fields || []).forEach(f => { init[f.field_key] = ''; });
+        setDimensions(init);
+      }
+    } catch (e) {
+      console.error('Ошибка загрузки габаритов категории:', e);
+      setDimensionFields([]);
+    }
+  };
+
   const loadSellerAddresses = async () => {
     try {
       const response = await sellersAPI.getAddresses();
       if (response.data.success) {
-        setSellerAddresses(response.data.addresses || []);
+        const addresses = response.data.addresses || [];
+        setSellerAddresses(addresses);
+        
+        // Автоподстановка адреса при создании нового товара
+        if (addresses.length > 0 && !formData.pickup_address) {
+          // Берем первый адрес (основной) и подставляем его автоматически
+          const primaryAddress = addresses[0];
+          setFormData(prev => ({ 
+            ...prev, 
+            pickup_address: primaryAddress.address 
+          }));
+        }
       }
     } catch (error) {
       console.error('Ошибка загрузки адресов продавца:', error);
@@ -226,6 +263,17 @@ const AddProductModal = ({ isOpen, onClose, onProductAdded }) => {
       ...prev,
       [name]: value
     }));
+
+    if (name === 'category_id') {
+      loadCategoryDimensions(value);
+    }
+  };
+
+  const handleDimensionChange = (e, key) => {
+    const raw = e.target.value;
+    // Разрешаем только числа и одну точку
+    const cleaned = raw.replace(/[^0-9.]/g, '');
+    setDimensions(prev => ({ ...prev, [key]: cleaned }));
   };
 
   const handleFileChange = (e) => {
@@ -277,6 +325,21 @@ const AddProductModal = ({ isOpen, onClose, onProductAdded }) => {
       Object.keys(formData).forEach(key => {
         formDataToSend.append(key, formData[key]);
       });
+
+      // Добавляем габариты и вес
+      if (dimensionFields.length > 0) {
+        const dim = {};
+        dimensionFields.forEach(f => {
+          const v = dimensions[f.field_key];
+          if (v !== undefined && v !== '') {
+            dim[f.field_key] = parseFloat(v);
+          }
+        });
+        formDataToSend.append('dimensions', JSON.stringify(dim));
+      }
+      if (weight !== '') {
+        formDataToSend.append('weight', weight);
+      }
       
       // Добавляем изображения
       images.forEach((image, index) => {
@@ -300,6 +363,9 @@ const AddProductModal = ({ isOpen, onClose, onProductAdded }) => {
           delivery_radius: '10'
         });
         setImages([]);
+        setDimensionFields([]);
+        setDimensions({});
+        setWeight('');
         
         // Уведомляем родительский компонент о добавлении товара
         if (onProductAdded) {
@@ -338,6 +404,41 @@ const AddProductModal = ({ isOpen, onClose, onProductAdded }) => {
               onChange={handleInputChange}
               required
               placeholder="Введите название товара"
+            />
+          </FormGroup>
+
+          {/* Динамические поля габаритов */}
+          {formData.category_id && dimensionFields.length > 0 && (
+            <FormGroup>
+              <Label>Габариты</Label>
+              {dimensionFields.map((field) => (
+                <div key={field.field_key}>
+                  <Label>
+                    {field.label}{field.required ? ' *' : ''}
+                  </Label>
+                  <Input
+                    type="text"
+                    inputMode="decimal"
+                    pattern="^\\d{1,4}(\\.\\d{1,2})?$"
+                    placeholder={`0 ${field.unit || 'см'}`}
+                    value={dimensions[field.field_key] || ''}
+                    onChange={(e) => handleDimensionChange(e, field.field_key)}
+                  />
+                </div>
+              ))}
+            </FormGroup>
+          )}
+
+          {/* Вес (опционально) */}
+          <FormGroup>
+            <Label>Вес{weightOptional ? ' (опционально)' : ' *'}</Label>
+            <Input
+              type="text"
+              inputMode="decimal"
+              pattern="^\\d{1,4}(\\.\\d{1,2})?$"
+              placeholder="0 кг"
+              value={weight}
+              onChange={(e) => setWeight(e.target.value.replace(/[^0-9.]/g, ''))}
             />
           </FormGroup>
 

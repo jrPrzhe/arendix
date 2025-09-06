@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import { TrendingUp, Eye, Star, MapPin, Calendar } from 'react-feather';
 import ViewsCounter from './ViewsCounter';
+import VerificationBadge from './VerificationBadge';
 
 const TopViewsContainer = styled.div`
   background: ${props => props.theme === 'dark' ? '#1a202c' : '#ffffff'};
@@ -397,7 +398,12 @@ const TopViewsSection = ({ theme = 'light', className = '' }) => {
             <ItemCard key={seller.id} theme={theme}>
               <ItemHeader>
                 <ItemTitle theme={theme}>
-                  {seller.first_name} {seller.last_name}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    {seller.store_name || `${seller.first_name} ${seller.last_name}`}
+                    {seller.store_verified && (
+                      <VerificationBadge status="verified" showText={false} />
+                    )}
+                  </div>
                 </ItemTitle>
                 <ViewsBadge theme={theme}>
                   <Eye size={12} />

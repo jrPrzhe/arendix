@@ -4,13 +4,13 @@ import { messagesAPI, sellersAPI } from '../utils/api';
 import { apiUtils } from '../utils/api';
 import { useAuth } from '../utils/authContext';
 import { useNavigate } from 'react-router-dom';
-import { FaStar, FaMapMarkerAlt, FaPhone, FaEnvelope, FaTimes, FaStore, FaPaperclip, FaPaperPlane, FaEllipsisV, FaPhoneAlt, FaVideo } from 'react-icons/fa';
+import { FaStar, FaMapMarkerAlt, FaPhone, FaEnvelope, FaTimes, FaStore, FaPaperclip, FaPaperPlane } from 'react-icons/fa';
 
 const ChatWindowContainer = styled.div`
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: #1C1E21;
+  background: var(--bg-primary);
   border-radius: 0;
   box-shadow: none;
   overflow: hidden;
@@ -21,30 +21,30 @@ const ChatWindowContainer = styled.div`
 `;
 
 const ChatHeader = styled.div`
-  padding: 15px 20px;
-  border-bottom: 1px solid #2A2C31;
-  background: #1C1E21;
-  color: white;
+  padding: 1.5rem 2rem;
+  border-bottom: 1px solid var(--border-primary);
+  background: var(--bg-card);
+  color: var(--text-primary);
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 1rem;
   flex-shrink: 0;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 `;
 
 const Avatar = styled.div`
-  width: 45px;
-  height: 45px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
-  background: ${props => props.avatarUrl ? `url(${props.avatarUrl}) center/cover` : 'linear-gradient(135deg, #0088CC, #00A2FF)'};
+  background: ${props => props.avatarUrl ? `url(${props.avatarUrl}) center/cover` : 'var(--accent-warning)'};
   display: flex;
   align-items: center;
   justify-content: center;
   color: white;
-  font-weight: 600;
-  font-size: 1.1rem;
+  font-weight: 700;
+  font-size: 1.2rem;
   flex-shrink: 0;
-  border: 2px solid #2A2C31;
+  border: 2px solid var(--border-primary);
   cursor: pointer;
   transition: transform 0.2s ease;
   
@@ -61,57 +61,27 @@ const UserInfo = styled.div`
 `;
 
 const UserName = styled.div`
-  color: #FFFFFF;
-  font-weight: 600;
-  font-size: 1rem;
+  color: var(--text-primary);
+  font-weight: 700;
+  font-size: 1.1rem;
 `;
 
 const UserStatus = styled.div`
-  color: #B0B6BB;
+  color: var(--text-secondary);
   font-size: 0.9rem;
   font-weight: 500;
 `;
 
-const HeaderActions = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-left: auto;
-`;
 
-const ActionButton = styled.button`
-  background: none;
-  border: none;
-  color: #B0B6BB;
-  font-size: 1.1rem;
-  cursor: pointer;
-  padding: 6px;
-  border-radius: 50%;
-  transition: all 0.2s ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-
-  &:hover {
-    background: #2A2C31;
-    color: #FFFFFF;
-  }
-
-  &:active {
-    transform: scale(0.95);
-  }
-`;
 
 const MessagesContainer = styled.div`
   flex: 1;
   overflow-y: auto;
-  padding: 15px 20px;
-  background: #1C1E21;
+  padding: 1.5rem 2rem;
+  background: var(--bg-primary);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 1rem;
   
   /* Стили для скроллбара */
   &::-webkit-scrollbar {
@@ -119,16 +89,16 @@ const MessagesContainer = styled.div`
   }
   
   &::-webkit-scrollbar-track {
-    background: #1C1E21;
+    background: var(--bg-secondary);
   }
   
   &::-webkit-scrollbar-thumb {
-    background: #2A2C31;
+    background: var(--border-primary);
     border-radius: 3px;
   }
   
   &::-webkit-scrollbar-thumb:hover {
-    background: #3A3C41;
+    background: var(--accent-warning);
   }
 `;
 
@@ -140,15 +110,15 @@ const MessageWrapper = styled.div`
 
 const MessageBubble = styled.div`
   max-width: 70%;
-  padding: 10px 14px;
+  padding: 1rem 1.25rem;
   border-radius: 18px;
-  background: ${props => props.isOwn ? '#0088CC' : '#2A2C31'};
-  color: #FFFFFF;
-  font-size: 14px;
-  line-height: 1.4;
+  background: ${props => props.isOwn ? 'var(--accent-warning)' : 'var(--bg-card)'};
+  color: ${props => props.isOwn ? 'white' : 'var(--text-primary)'};
+  font-size: 1rem;
+  line-height: 1.5;
   word-wrap: break-word;
   position: relative;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
   
   /* Стили для "хвостика" сообщения */
   &::before {
@@ -159,62 +129,83 @@ const MessageBubble = styled.div`
     width: 0;
     height: 0;
     border: 8px solid transparent;
-    border-top-color: ${props => props.isOwn ? '#0088CC' : '#2A2C31'};
+    border-top-color: ${props => props.isOwn ? 'var(--accent-warning)' : 'var(--bg-card)'};
     border-bottom: 0;
     ${props => props.isOwn ? 'border-right: 0' : 'border-left: 0'};
   }
 `;
 
 const MessageTime = styled.div`
-  font-size: 11px;
-  color: ${props => props.isOwn ? 'rgba(255, 255, 255, 0.7)' : '#B0B6BB'};
-  margin-top: 3px;
+  font-size: 0.8rem;
+  color: ${props => props.isOwn ? 'rgba(255, 255, 255, 0.8)' : 'var(--text-muted)'};
+  margin-top: 0.5rem;
   text-align: ${props => props.isOwn ? 'right' : 'left'};
-  font-weight: 500;
+  font-weight: 600;
+`;
+
+const MessageImage = styled.img`
+  max-width: 200px;
+  max-height: 200px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  transition: transform 0.2s ease;
+  
+  &:hover {
+    transform: scale(1.02);
+  }
+`;
+
+const MessageText = styled.div`
+  word-wrap: break-word;
+  white-space: pre-wrap;
 `;
 
 const InputContainer = styled.div`
-  padding: 15px 20px;
-  border-top: 1px solid #2A2C31;
-  background: #1C1E21;
+  padding: 1.5rem 2rem;
+  border-top: 1px solid var(--border-primary);
+  background: var(--bg-card);
   flex-shrink: 0;
+  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.1);
 `;
 
 const InputWrapper = styled.div`
   display: flex;
   align-items: flex-end;
-  gap: 12px;
-  background: #2A2C31;
-  border: 1px solid #2A2C31;
-  border-radius: 24px;
-  padding: 6px 14px;
+  gap: 1rem;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-primary);
+  border-radius: 20px;
+  padding: 0.75rem 1.25rem;
   transition: all 0.2s ease;
+  position: relative;
 
   &:focus-within {
-    border-color: #0088CC;
-    background: #2A2C31;
+    border-color: var(--accent-warning);
+    box-shadow: 0 0 0 2px rgba(var(--accent-warning-rgb), 0.1);
   }
 `;
 
 const AttachmentButton = styled.button`
-  background: none;
-  border: none;
-  color: #B0B6BB;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-primary);
+  color: var(--text-secondary);
   font-size: 1.1rem;
   cursor: pointer;
-  padding: 8px;
+  padding: 0.75rem;
   border-radius: 50%;
   transition: all 0.2s ease;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   flex-shrink: 0;
 
   &:hover {
-    background: #3A3C41;
-    color: #FFFFFF;
+    background: var(--accent-warning);
+    color: white;
+    border-color: var(--accent-warning);
   }
 `;
 
@@ -223,38 +214,39 @@ const MessageInput = styled.textarea`
   background: transparent;
   border: none;
   outline: none;
-  color: #FFFFFF;
-  font-size: 14px;
+  color: var(--text-primary);
+  font-size: 1rem;
   font-family: inherit;
   resize: none;
-  min-height: 24px;
+  min-height: 28px;
   max-height: 120px;
-  line-height: 1.4;
-  padding: 8px 0;
+  line-height: 1.5;
+  padding: 0.5rem 0;
 
   &::placeholder {
-    color: #B0B6BB;
+    color: var(--text-muted);
+    font-weight: 500;
   }
 `;
 
 const SendButton = styled.button`
-  background: #0088CC;
+  background: var(--accent-warning);
   border: none;
   color: white;
   font-size: 1rem;
   cursor: pointer;
-  padding: 8px;
+  padding: 0.75rem;
   border-radius: 50%;
   transition: all 0.2s ease;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   flex-shrink: 0;
 
   &:hover {
-    background: #0077B3;
+    background: var(--accent-primary);
     transform: translateY(-1px);
   }
 
@@ -263,11 +255,69 @@ const SendButton = styled.button`
   }
 
   &:disabled {
-    background: #2A2C31;
-    color: #B0B6BB;
+    background: var(--bg-tertiary);
+    color: var(--text-muted);
     cursor: not-allowed;
     transform: none;
   }
+`;
+
+const FilePreviewContainer = styled.div`
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  background: #2A2C31;
+  border-radius: 8px 8px 0 0;
+  padding: 10px;
+  border: 1px solid #3A3C41;
+`;
+
+const FilePreview = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+`;
+
+const PreviewImage = styled.img`
+  width: 60px;
+  height: 60px;
+  object-fit: cover;
+  border-radius: 8px;
+`;
+
+const FileInfo = styled.div`
+  flex: 1;
+  color: #FFFFFF;
+`;
+
+const FileName = styled.div`
+  font-size: 0.9rem;
+  font-weight: 500;
+  margin-bottom: 4px;
+`;
+
+const FileSize = styled.div`
+  font-size: 0.8rem;
+  color: #B0B6BB;
+`;
+
+const RemoveFileButton = styled.button`
+  background: #FF4444;
+  border: none;
+  color: white;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.8rem;
+  
+  &:hover {
+    background: #FF6666;
+  }
+`;
+
+const HiddenFileInput = styled.input`
+  display: none;
 `;
 
 const EmptyState = styled.div`
@@ -457,6 +507,25 @@ const formatMessageTime = (dateString) => {
     hour: '2-digit', 
     minute: '2-digit' 
   });
+};
+
+// Функция для парсинга сообщений с изображениями
+const parseMessageContent = (messageText) => {
+  const imageRegex = /\[IMAGE:([^\]]+)\]/g;
+  const images = [];
+  let textWithoutImages = messageText;
+  let match;
+
+  // Извлекаем все изображения
+  while ((match = imageRegex.exec(messageText)) !== null) {
+    images.push(match[1]); // путь к изображению
+    textWithoutImages = textWithoutImages.replace(match[0], '').trim();
+  }
+
+  return {
+    text: textWithoutImages,
+    images: images
+  };
 };
 
 const getInitials = (firstName, lastName) => {
@@ -655,6 +724,8 @@ const ChatWindow = ({ selectedChat }) => {
   const [newMessage, setNewMessage] = useState('');
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [filePreview, setFilePreview] = useState(null);
   const [error, setError] = useState(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
@@ -668,6 +739,7 @@ const ChatWindow = ({ selectedChat }) => {
   const messagesContainerRef = useRef(null);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
+  const fileInputRef = useRef(null);
   const { user } = useAuth();
   const navigate = useNavigate();
 
@@ -675,20 +747,16 @@ const ChatWindow = ({ selectedChat }) => {
     if (selectedChat) {
       setIsInitialLoad(true);
       setHasNewMessages(false);
-      // Сбрасываем скролл при смене чата
-      if (messagesContainerRef.current) {
-        messagesContainerRef.current.scrollTop = 0;
-      }
       loadMessages();
     }
   }, [selectedChat]);
 
-  // Убираем автоматический скролл при загрузке сообщений
-  // useEffect(() => {
-  //   if (messagesEndRef.current) {
-  //     messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
-  //   }
-  // }, [messages]);
+  // Автоматический скролл к концу при загрузке сообщений
+  useEffect(() => {
+    if (messages.length > 0) {
+      scrollToBottom();
+    }
+  }, [messages]);
 
   const scrollToBottom = () => {
     if (messagesContainerRef.current) {
@@ -716,11 +784,12 @@ const ChatWindow = ({ selectedChat }) => {
       console.log('📋 Ответ API сообщений:', response.data);
       
       if (response.data.success) {
+        console.log('✅ Сообщения получены из API:', response.data.messages.length);
+        console.log('📋 Детали сообщений:', response.data.messages);
         setMessages(response.data.messages);
-        console.log('✅ Сообщения загружены:', response.data.messages);
+        console.log('✅ Сообщения загружены в state:', response.data.messages.length);
         // Сбрасываем флаг initial load после загрузки сообщений
         setIsInitialLoad(false);
-        // Не скроллим автоматически при загрузке сообщений
       } else {
         setError(response.data.message || 'Ошибка загрузки сообщений');
         console.log('❌ Ошибка в ответе API:', response.data);
@@ -735,6 +804,12 @@ const ChatWindow = ({ selectedChat }) => {
 
   const handleSendMessage = async (e) => {
     e.preventDefault();
+    
+    // Если есть выбранный файл, отправляем с файлом
+    if (selectedFile) {
+      await handleSendWithFile();
+      return;
+    }
     
     if (!newMessage.trim() || sending || !selectedChat) return;
 
@@ -782,6 +857,108 @@ const ChatWindow = ({ selectedChat }) => {
     inputRef.current?.focus();
   };
 
+  const handleFileSelect = (e) => {
+    e.preventDefault(); // Предотвращаем перезагрузку страницы
+    
+    const file = e.target.files[0];
+    
+    if (!file) {
+      // Сбрасываем value инпута для повторного выбора того же файла
+      e.target.value = '';
+      return;
+    }
+
+    // Проверяем тип файла (только изображения)
+    if (!file.type.startsWith('image/')) {
+      alert('Можно прикреплять только изображения');
+      e.target.value = ''; // Сбрасываем value
+      return;
+    }
+
+    // Проверяем размер файла (максимум 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      alert('Размер файла не должен превышать 5MB');
+      e.target.value = ''; // Сбрасываем value
+      return;
+    }
+
+    console.log('📁 Файл выбран:', file.name, file.size, file.type);
+    setSelectedFile(file);
+
+    // Создаем превью
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      setFilePreview(e.target.result);
+    };
+    reader.readAsDataURL(file);
+    
+    // Сбрасываем value инпута для возможности выбора того же файла повторно
+    e.target.value = '';
+  };
+
+  const handleRemoveFile = (e) => {
+    e.preventDefault(); // Предотвращаем перезагрузку страницы
+    e.stopPropagation(); // Останавливаем всплытие события
+    
+    console.log('🗑️ Удаляем выбранный файл');
+    setSelectedFile(null);
+    setFilePreview(null);
+    
+    // Сбрасываем значение файлового инпута
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const formatFileSize = (bytes) => {
+    if (bytes === 0) return '0 Bytes';
+    const k = 1024;
+    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+  };
+
+  const handleSendWithFile = async () => {
+    if (!selectedFile) return;
+
+    try {
+      setSending(true);
+
+      const formData = new FormData();
+      formData.append('image', selectedFile);
+      formData.append('chat_id', selectedChat.chat_id);
+      if (newMessage.trim()) {
+        formData.append('message_text', newMessage.trim());
+      }
+
+      console.log('📤 Отправляем сообщение с изображением...');
+      const response = await messagesAPI.sendMessageWithImage(formData);
+      console.log('📋 Ответ API отправки с изображением:', response.data);
+      
+      if (response.data.success) {
+        // Добавляем сообщение в список
+        console.log('✅ Добавляем сообщение в локальный список:', response.data.message);
+        setMessages(prev => {
+          console.log('📋 Текущие сообщения:', prev.length);
+          const newMessages = [...prev, response.data.message];
+          console.log('📋 Новый список сообщений:', newMessages.length);
+          return newMessages;
+        });
+        setNewMessage('');
+        setSelectedFile(null);
+        setFilePreview(null);
+        scrollToBottom();
+      } else {
+        throw new Error(response.data.error || 'Ошибка отправки сообщения');
+      }
+    } catch (error) {
+      console.error('Ошибка отправки сообщения с файлом:', error);
+      alert('Ошибка отправки сообщения: ' + error.message);
+    } finally {
+      setSending(false);
+    }
+  };
+
   const handleInputChange = (e) => {
     setNewMessage(e.target.value);
     
@@ -797,22 +974,72 @@ const ChatWindow = ({ selectedChat }) => {
     try {
       setSellerLoading(true);
       setSellerError(null);
-      console.log('🔄 Загрузка профиля продавца:', selectedChat.seller_id);
       
-      const response = await sellersAPI.getSellerProfile(selectedChat.seller_id);
-      console.log('📋 Ответ API профиля продавца:', response.data);
+      // Get the seller ID from chat data - use other_user_id for clients
+      const sellerId = selectedChat.other_user_id;
+      console.log('🔄 Загрузка профиля продавца с ID:', sellerId);
+      console.log('📋 Данные чата:', selectedChat);
+      
+      if (!sellerId) {
+        throw new Error('ID продавца не найден');
+      }
+      
+      const response = await sellersAPI.getSeller(sellerId);
+      console.log('📋 Ответ API продавца:', response.data);
       
       if (response.data.success) {
-        setSellerData(response.data.seller);
+        const seller = response.data.seller;
+        // Маппинг полей API к полям UI
+        const mappedSellerData = {
+          id: seller.id,
+          name: seller.name,
+          store_name: seller.store_name,
+          first_name: seller.first_name,
+          last_name: seller.last_name,
+          email: seller.email || 'Не указан',
+          phone: seller.phone || 'Не указан',
+          location: seller.address || seller.city || 'Не указано',
+          rating: seller.rating || seller.avg_rating || 0,
+          totalReviews: seller.reviews_count || 0,
+          totalProducts: seller.products_count || 0,
+          totalOrders: seller.completed_orders || 0,
+          description: seller.description || 'Описание не указано',
+          avatar: seller.first_name ? seller.first_name.charAt(0) : 'П',
+          verified: seller.verified || false,
+          store_verified: seller.store_verified || false
+        };
+        
+        console.log('🔍 Исходные данные от API:', seller);
+        console.log('📋 Маппинг данных продавца:', mappedSellerData);
+        console.log('📊 Статистика: Products:', mappedSellerData.totalProducts, 'Orders:', mappedSellerData.totalOrders, 'Reviews:', mappedSellerData.totalReviews);
+        setSellerData(mappedSellerData);
         setShowSellerModal(true);
-        console.log('✅ Профиль продавца загружен:', response.data.seller);
+        console.log('✅ Профиль продавца загружен:', mappedSellerData);
       } else {
-        setSellerError(response.data.message || 'Ошибка загрузки профиля');
-        console.log('❌ Ошибка в ответе API профиля:', response.data);
+        throw new Error(response.data.message || 'Ошибка загрузки профиля');
       }
     } catch (error) {
       console.error('❌ Ошибка загрузки профиля продавца:', error);
-      setSellerError('Ошибка загрузки профиля продавца');
+      setSellerError('Ошибка загрузки профиля продавца: ' + error.message);
+      
+      // Fallback to basic data from chat
+      setSellerData({
+        id: selectedChat.other_user_id || 'unknown',
+        name: selectedChat.store_name || `${selectedChat.first_name} ${selectedChat.last_name}`,
+        store_name: selectedChat.store_name,
+        first_name: selectedChat.first_name,
+        last_name: selectedChat.last_name,
+        email: 'Не указан',
+        phone: 'Не указан',
+        location: 'Не указано',
+        rating: 0,
+        totalReviews: 0,
+        totalProducts: 0,
+        totalOrders: 0,
+        description: 'Информация о продавце временно недоступна.',
+        avatar: selectedChat.first_name ? selectedChat.first_name.charAt(0) : 'П'
+      });
+      setShowSellerModal(true);
     } finally {
       setSellerLoading(false);
     }
@@ -876,23 +1103,19 @@ const ChatWindow = ({ selectedChat }) => {
         </Avatar>
         <UserInfo>
           <UserName>
-            {selectedChat.first_name} {selectedChat.last_name}
+            {user?.role === 'client' 
+              ? (selectedChat.store_name || `${selectedChat.first_name} ${selectedChat.last_name}`)
+              : (selectedChat.role === 'client' 
+                  ? `${selectedChat.first_name} ${selectedChat.last_name?.charAt(0)}***`
+                  : (selectedChat.store_name || `${selectedChat.first_name} ${selectedChat.last_name}`)
+                )
+            }
           </UserName>
           <UserStatus>
             📦 {selectedChat.product_title}
           </UserStatus>
         </UserInfo>
-        <HeaderActions>
-          <ActionButton title="Звонок">
-            <FaPhoneAlt />
-          </ActionButton>
-          <ActionButton title="Видеозвонок">
-            <FaVideo />
-          </ActionButton>
-          <ActionButton title="Меню">
-            <FaEllipsisV />
-          </ActionButton>
-        </HeaderActions>
+
         {hasNewMessages && (
           <ScrollToBottomButton onClick={scrollToBottom} title="Прокрутить к новым сообщениям">
             ⬇️
@@ -926,25 +1149,47 @@ const ChatWindow = ({ selectedChat }) => {
           </EmptyState>
         ) : (
           <>
-            {messages.map((message) => (
-              <div key={message.id}>
-                {message.product_title && (
-                  <MessageProductInfo>
-                    📦 {message.product_title}
-                  </MessageProductInfo>
-                )}
-                <MessageWrapper isOwn={message.sender_id === user.id}>
-                  <MessageBubble
-                    isOwn={message.sender_id === user.id}
-                  >
-                    {message.message_text}
-                    <MessageTime isOwn={message.sender_id === user.id}>
-                      {formatMessageTime(message.created_at)}
-                    </MessageTime>
-                  </MessageBubble>
-                </MessageWrapper>
-              </div>
-            ))}
+            {messages.map((message) => {
+              const { text, images } = parseMessageContent(message.message_text);
+              return (
+                <div key={message.id}>
+                  {message.product_title && (
+                    <MessageProductInfo>
+                      📦 {message.product_title}
+                    </MessageProductInfo>
+                  )}
+                  <MessageWrapper isOwn={message.sender_id === user.id}>
+                    <MessageBubble
+                      isOwn={message.sender_id === user.id}
+                    >
+                      {/* Отображаем изображения, если они есть */}
+                      {images.length > 0 && (
+                        <div>
+                          {images.map((imagePath, index) => (
+                            <MessageImage
+                              key={index}
+                              src={`http://localhost:3001${imagePath}`}
+                              alt="Изображение в чате"
+                              onError={(e) => {
+                                e.target.style.display = 'none';
+                                console.error('Ошибка загрузки изображения:', imagePath);
+                              }}
+                            />
+                          ))}
+                        </div>
+                      )}
+                      {/* Отображаем текст, если он есть */}
+                      {text && (
+                        <MessageText>{text}</MessageText>
+                      )}
+                      <MessageTime isOwn={message.sender_id === user.id}>
+                        {formatMessageTime(message.created_at)}
+                      </MessageTime>
+                    </MessageBubble>
+                  </MessageWrapper>
+                </div>
+              );
+            })}
             {isTyping && (
               <TypingIndicator>
                 <div>⏳</div>
@@ -959,7 +1204,37 @@ const ChatWindow = ({ selectedChat }) => {
       <InputContainer>
         <form onSubmit={handleSendMessage}>
           <InputWrapper>
-            <AttachmentButton type="button">
+            {selectedFile && (
+              <FilePreviewContainer>
+                <FilePreview>
+                  <PreviewImage src={filePreview} alt="Preview" />
+                  <FileInfo>
+                    <FileName>{selectedFile.name}</FileName>
+                    <FileSize>{formatFileSize(selectedFile.size)}</FileSize>
+                  </FileInfo>
+                  <RemoveFileButton type="button" onClick={handleRemoveFile}>
+                    Удалить
+                  </RemoveFileButton>
+                </FilePreview>
+              </FilePreviewContainer>
+            )}
+            
+            <HiddenFileInput
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleFileSelect}
+            />
+            
+            <AttachmentButton 
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                console.log('📎 Нажата кнопка прикрепления файла');
+                fileInputRef.current?.click();
+              }}
+            >
               <FaPaperclip />
             </AttachmentButton>
             <MessageInput
@@ -973,7 +1248,11 @@ const ChatWindow = ({ selectedChat }) => {
             />
             <EmojiButton
               type="button"
-              onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setShowEmojiPicker(!showEmojiPicker);
+              }}
             >
               😊
             </EmojiButton>
@@ -982,14 +1261,21 @@ const ChatWindow = ({ selectedChat }) => {
                 {commonEmojis.map((emoji, index) => (
                   <EmojiItem
                     key={index}
-                    onClick={() => handleEmojiClick(emoji)}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      handleEmojiClick(emoji);
+                    }}
                   >
                     {emoji}
                   </EmojiItem>
                 ))}
               </EmojiPicker>
             )}
-            <SendButton type="submit" disabled={!newMessage.trim() || sending}>
+            <SendButton 
+              type="submit" 
+              disabled={(!newMessage.trim() && !selectedFile) || sending}
+            >
               <FaPaperPlane />
             </SendButton>
           </InputWrapper>
@@ -1027,11 +1313,11 @@ const ChatWindow = ({ selectedChat }) => {
                 </SellerRating>
                 <SellerStats>
                   <StatItem>
-                    <div className="number">{sellerData.totalProducts}</div>
+                    <div className="number">{Number(sellerData.totalProducts || 0)}</div>
                     <div className="label">Продуктов</div>
                   </StatItem>
                   <StatItem>
-                    <div className="number">{sellerData.totalOrders}</div>
+                    <div className="number">{Number(sellerData.totalOrders || 0)}</div>
                     <div className="label">Заказов</div>
                   </StatItem>
                 </SellerStats>

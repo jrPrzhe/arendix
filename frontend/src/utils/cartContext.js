@@ -20,13 +20,15 @@ const CART_ACTIONS = {
 function cartReducer(state, action) {
   switch (action.type) {
     case CART_ACTIONS.ADD_ITEM: {
-      const { product, quantity = 1, startDate, endDate } = action.payload;
+      const { product, quantity = 1, startDate, endDate, deliveryType = 'pickup', deliveryAddress = '' } = action.payload;
       
-      // Проверяем, есть ли уже такой товар в корзине
+      // Проверяем, есть ли уже такой товар в корзине с теми же параметрами доставки
       const existingItemIndex = state.items.findIndex(
         item => item.productId === product.id && 
                 item.startDate === startDate && 
-                item.endDate === endDate
+                item.endDate === endDate &&
+                item.deliveryType === deliveryType &&
+                item.deliveryAddress === deliveryAddress
       );
 
       if (existingItemIndex >= 0) {
@@ -49,9 +51,13 @@ function cartReducer(state, action) {
           price_per_day: product.price_per_day,
           pickup_address: product.pickup_address,
           images: product.images || [],
+          delivery_type: product.delivery_type,
+          delivery_cost: product.delivery_cost || 0,
           quantity,
           startDate,
-          endDate
+          endDate,
+          deliveryType,
+          deliveryAddress
         };
         
         const updatedItems = [...state.items, newItem];
@@ -118,7 +124,9 @@ function cartReducer(state, action) {
 function calculateTotal(items) {
   return items.reduce((sum, item) => {
     const days = Math.ceil((new Date(item.endDate) - new Date(item.startDate)) / (1000 * 60 * 60 * 24));
-    return sum + (item.price_per_day * item.quantity * days);
+    const rentalCost = item.price_per_day * item.quantity * days;
+    const deliveryCost = (item.deliveryType === 'delivery' && item.delivery_cost) ? parseFloat(item.delivery_cost) : 0;
+    return sum + rentalCost + deliveryCost;
   }, 0);
 }
 
@@ -148,10 +156,10 @@ export function CartProvider({ children }) {
   }, [state.items]);
 
   // Функции для работы с корзиной
-  const addToCart = (product, quantity = 1, startDate, endDate) => {
+  const addToCart = (product, quantity = 1, startDate, endDate, deliveryType = 'pickup', deliveryAddress = '') => {
     dispatch({
       type: CART_ACTIONS.ADD_ITEM,
-      payload: { product, quantity, startDate, endDate }
+      payload: { product, quantity, startDate, endDate, deliveryType, deliveryAddress }
     });
   };
 

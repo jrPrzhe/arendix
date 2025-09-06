@@ -111,7 +111,9 @@ function CreateTestBooking() {
     end_date: '',
     total_days: 1,
     daily_rate: 0,
-    total_amount: 0
+    total_amount: 0,
+    contractType: 'pickup', // Изменено с deliveryType на contractType
+    deliveryAddress: ''
   });
 
   useEffect(() => {
@@ -202,7 +204,9 @@ function CreateTestBooking() {
           end_date: '',
           total_days: 1,
           daily_rate: 0,
-          total_amount: 0
+          total_amount: 0,
+          contractType: 'pickup', // Изменено с deliveryType на contractType
+          deliveryAddress: ''
         });
       } else {
         setMessage({ type: 'error', text: response.data.error });
@@ -279,6 +283,33 @@ function CreateTestBooking() {
         <FormGroup>
           <Label>Общая сумма: {formData.total_amount} ₽</Label>
         </FormGroup>
+
+        <FormGroup>
+          <Label>Тип доставки:</Label>
+          <Select
+            name="deliveryType"
+            value={formData.deliveryType}
+            onChange={handleInputChange}
+            required
+          >
+            <option value="pickup">Самовывоз</option>
+            <option value="delivery">Доставка</option>
+          </Select>
+        </FormGroup>
+
+        {formData.deliveryType === 'delivery' && (
+          <FormGroup>
+            <Label>Адрес доставки:</Label>
+            <Input
+              type="text"
+              name="deliveryAddress"
+              value={formData.deliveryAddress}
+              onChange={handleInputChange}
+              placeholder="Введите адрес доставки"
+              required
+            />
+          </FormGroup>
+        )}
 
         <Button type="submit" disabled={loading}>
           {loading ? 'Создание...' : 'Создать черновик'}

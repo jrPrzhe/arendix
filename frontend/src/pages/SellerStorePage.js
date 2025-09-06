@@ -3,9 +3,10 @@ import { useParams, useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { motion } from 'framer-motion';
 import { FaStar, FaMapMarkerAlt, FaEnvelope, FaClock, FaTruck, FaChevronDown, FaChevronUp } from 'react-icons/fa';
-import { sellersAPI, reviewsAPI } from '../utils/api';
+import { sellersAPI, reviewsAPI, promotionsAPI } from '../utils/api';
 import SellerReviews from '../components/SellerReviews';
 import { useCart } from '../utils/cartContext';
+import { getBannerUrl, getProductImageUrl } from '../utils/imageUtils';
 
 const StoreContainer = styled.div`
   max-width: 1200px;
@@ -36,7 +37,7 @@ const BannerBackground = styled.div`
     width: 100%;
     height: 100%;
     object-fit: cover;
-    opacity: 0.3;
+    opacity: 0.8;
   }
   
   &::after {
@@ -46,7 +47,7 @@ const BannerBackground = styled.div`
     left: 0;
     right: 0;
     bottom: 0;
-    background: linear-gradient(135deg, rgba(102, 126, 234, 0.8) 0%, rgba(118, 75, 162, 0.8) 100%);
+    background: linear-gradient(135deg, rgba(102, 126, 234, 0.3) 0%, rgba(118, 75, 162, 0.3) 100%);
   }
 `;
 
@@ -182,6 +183,376 @@ const ContactInfo = styled.div`
       color: #667eea;
       width: 20px;
     }
+  }
+`;
+
+// ===== Стильные компоненты для акций в стиле Pinterest =====
+const PromotionsSection = styled.div`
+  margin: 3rem 0;
+  padding: 2rem 0;
+`;
+
+const PromotionsHeader = styled.div`
+  text-align: center;
+  margin-bottom: 3rem;
+  position: relative;
+  
+  h2 {
+    font-size: 2.5rem;
+    font-weight: 700;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 1rem;
+    position: relative;
+    z-index: 2;
+  }
+  
+  p {
+    font-size: 1.1rem;
+    color: #6b7280;
+    max-width: 600px;
+    margin: 0 auto;
+    line-height: 1.6;
+    position: relative;
+    z-index: 2;
+  }
+  
+  /* Добавляем декоративный фон */
+  &::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 200px;
+    height: 200px;
+    background: radial-gradient(circle, rgba(102, 126, 234, 0.1) 0%, transparent 70%);
+    border-radius: 50%;
+    z-index: 1;
+  }
+`;
+
+const PromotionsGrid = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 2rem;
+  padding: 0 1rem;
+  
+  @media (max-width: 768px) {
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 1.5rem;
+    padding: 0 0.5rem;
+  }
+`;
+
+const PromotionCard = styled(motion.div)`
+  background: white;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+  cursor: pointer;
+  position: relative;
+  transition: all 0.3s ease;
+  
+  &:hover {
+    transform: translateY(-8px);
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
+  }
+  
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, #ff6b6b, #4ecdc4, #45b7d1, #96ceb4, #feca57);
+    z-index: 2;
+  }
+  
+  /* Добавляем внутреннюю тень для глубины */
+  &::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    border-radius: 20px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    pointer-events: none;
+  }
+  
+  /* Анимация появления */
+  animation: fadeInUp 0.6s ease forwards;
+  opacity: 0;
+  transform: translateY(30px);
+  
+  &:nth-child(1) { animation-delay: 0.1s; }
+  &:nth-child(2) { animation-delay: 0.2s; }
+  &:nth-child(3) { animation-delay: 0.3s; }
+  &:nth-child(4) { animation-delay: 0.4s; }
+  &:nth-child(5) { animation-delay: 0.5s; }
+  &:nth-child(6) { animation-delay: 0.6s; }
+  
+  @keyframes fadeInUp {
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+`;
+
+const PromotionImageContainer = styled.div`
+  position: relative;
+  height: 200px;
+  overflow: hidden;
+  background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+  
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.3s ease;
+    filter: brightness(0.95);
+  }
+  
+  /* Добавляем градиентный оверлей */
+  &::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 60px;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.3));
+    pointer-events: none;
+  }
+`;
+
+const PromotionBadge = styled.div`
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  background: linear-gradient(135deg, #ff6b6b, #ee5a24);
+  color: white;
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  z-index: 3;
+  box-shadow: 0 4px 12px rgba(255, 107, 107, 0.3);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  animation: pulse 2s infinite;
+  
+  @keyframes pulse {
+    0% {
+      box-shadow: 0 4px 12px rgba(255, 107, 107, 0.3);
+    }
+    50% {
+      box-shadow: 0 4px 20px rgba(255, 107, 107, 0.5);
+    }
+    100% {
+      box-shadow: 0 4px 12px rgba(255, 107, 107, 0.3);
+    }
+  }
+`;
+
+const PromotionContent = styled.div`
+  padding: 1.5rem;
+`;
+
+const PromotionTitle = styled.h3`
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: #1f2937;
+  margin-bottom: 0.75rem;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  position: relative;
+  
+  /* Добавляем подчеркивание при hover */
+  &::after {
+    content: '';
+    position: absolute;
+    bottom: -2px;
+    left: 0;
+    width: 0;
+    height: 2px;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    transition: width 0.3s ease;
+  }
+`;
+
+const PromotionDescription = styled.p`
+  color: #6b7280;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  margin-bottom: 1rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  padding: 8px 0;
+  border-left: 3px solid transparent;
+  padding-left: 12px;
+  transition: all 0.3s ease;
+`;
+
+const PromotionPrice = styled.div`
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #10b981;
+  margin-bottom: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 8px 12px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(16, 185, 129, 0.05) 100%);
+  border-radius: 8px;
+  border: 1px solid rgba(16, 185, 129, 0.2);
+  
+  .currency {
+    font-size: 1rem;
+    color: #6b7280;
+    font-weight: 500;
+  }
+`;
+
+const PromotionPeriod = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #9ca3af;
+  font-size: 0.85rem;
+  margin-bottom: 1.5rem;
+  padding: 6px 10px;
+  background: rgba(245, 158, 11, 0.1);
+  border-radius: 6px;
+  border: 1px solid rgba(245, 158, 11, 0.2);
+  
+  .icon {
+    color: #f59e0b;
+    font-size: 1rem;
+  }
+`;
+
+const PromotionButton = styled.button`
+  width: 100%;
+  padding: 12px 20px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  border: none;
+  border-radius: 12px;
+  font-weight: 600;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  position: relative;
+  overflow: hidden;
+  
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
+  }
+  
+  &:active {
+    transform: translateY(0);
+  }
+  
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+    transition: left 0.5s;
+  }
+  
+  &:hover::before {
+    left: 100%;
+  }
+  
+  /* Добавляем иконку стрелки */
+  &::after {
+    content: '→';
+    position: absolute;
+    right: 20px;
+    top: 50%;
+    transform: translateY(-50%);
+    transition: transform 0.3s ease;
+  }
+  
+  &:hover::after {
+    transform: translateY(-50%) translateX(4px);
+  }
+`;
+
+const PromotionsEmpty = styled.div`
+  text-align: center;
+  padding: 4rem 2rem;
+  color: #9ca3af;
+  background: linear-gradient(135deg, rgba(102, 126, 234, 0.05) 0%, rgba(118, 75, 162, 0.05) 100%);
+  border-radius: 20px;
+  border: 2px dashed rgba(102, 126, 234, 0.2);
+  
+  .icon {
+    font-size: 4rem;
+    margin-bottom: 1rem;
+    opacity: 0.5;
+    animation: bounce 2s infinite;
+  }
+  
+  h3 {
+    font-size: 1.5rem;
+    margin-bottom: 0.5rem;
+    color: #6b7280;
+    font-weight: 600;
+  }
+  
+  p {
+    font-size: 1rem;
+    line-height: 1.6;
+    max-width: 400px;
+    margin: 0 auto;
+  }
+  
+  @keyframes bounce {
+    0%, 20%, 50%, 80%, 100% {
+      transform: translateY(0);
+    }
+    40% {
+      transform: translateY(-10px);
+    }
+    60% {
+      transform: translateY(-5px);
+    }
+  }
+`;
+
+// ===== Дополнительные hover эффекты для акций =====
+const PromotionCardWithHover = styled(PromotionCard)`
+  &:hover ${PromotionImageContainer} img {
+    transform: scale(1.05);
+    filter: brightness(1.05);
+  }
+  
+  &:hover ${PromotionTitle}::after {
+    width: 100%;
+  }
+  
+  &:hover ${PromotionDescription} {
+    border-left-color: #667eea;
+    padding-left: 16px;
+    color: #374151;
   }
 `;
 
@@ -426,6 +797,8 @@ const CategoryItem = styled.div`
   border-bottom: 1px solid #f3f4f6;
   cursor: pointer;
   transition: all 0.2s ease;
+  color: #4b5563;
+  font-weight: 500;
   
   &:hover {
     color: #2563eb;
@@ -457,7 +830,7 @@ const CategoryHeader = styled.div`
 const CategoryTitle = styled.h2`
   font-size: 1.5rem;
   font-weight: 700;
-  color: #1f2937;
+  color: #4b5563;
 `;
 
 const CategoryProductCount = styled.span`
@@ -678,6 +1051,7 @@ function SellerStorePage() {
   const navigate = useNavigate();
   const [seller, setSeller] = useState(null);
   const [categories, setCategories] = useState([]);
+  const [promotions, setPromotions] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -693,10 +1067,12 @@ function SellerStorePage() {
 
   useEffect(() => {
     if (decodedSellerId) {
+      console.log('🚀 useEffect: Загружаем данные для продавца:', decodedSellerId);
       loadSellerData();
       loadSellerProducts();
       loadSellerReviews();
       loadStoreSettings();
+      loadSellerPromotions();
     }
   }, [decodedSellerId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -716,6 +1092,7 @@ function SellerStorePage() {
       setSeller({
         id: decodedSellerId,
         name: "Магазин декоративных элементов",
+        store_name: "Магазин декоративных элементов",
         email: decodedSellerId.includes('@') ? decodedSellerId : "seller@example.com",
         phone: "+7 (999) 123-45-67",
         location: "Москва, Россия",
@@ -776,6 +1153,15 @@ function SellerStorePage() {
     } catch (error) {
       console.error('Ошибка загрузки товаров продавца:', error);
       setCategories([]);
+    }
+  };
+
+  const loadSellerPromotions = async () => {
+    try {
+      const res = await promotionsAPI.getSellerPublicPromotions(decodedSellerId);
+      if (res.data.success) setPromotions(res.data.promotions || []);
+    } catch (e) {
+      console.error('Ошибка загрузки акций продавца:', e);
     }
   };
 
@@ -874,12 +1260,24 @@ function SellerStorePage() {
 
   const loadStoreSettings = async () => {
     try {
+      console.log('🔍 Загружаем настройки магазина для продавца:', decodedSellerId);
       const response = await sellersAPI.getPublicSettings(decodedSellerId);
+      console.log('📋 Ответ API настроек:', response.data);
+      
       if (response.data.success) {
         setStoreSettings(response.data);
+        console.log('✅ Настройки магазина загружены:', response.data);
+      } else {
+        console.error('❌ API вернул ошибку:', response.data);
       }
     } catch (error) {
-      console.error('Ошибка загрузки настроек магазина:', error);
+      console.error('❌ Ошибка загрузки настроек магазина:', error);
+      if (error.response) {
+        console.error('❌ Детали ошибки:', {
+          status: error.response.status,
+          data: error.response.data
+        });
+      }
     }
   };
 
@@ -934,31 +1332,66 @@ function SellerStorePage() {
     return <EmptyState>Магазин не найден</EmptyState>;
   }
 
+  // Отладочное логирование
+  console.log('🔍 Состояние компонента:', {
+    seller: seller ? { id: seller.id, name: seller.name, banner_image_url: seller.banner_image_url } : null,
+    storeSettings: storeSettings ? { 
+      banner: storeSettings.banner,
+      hasBanner: !!storeSettings.banner?.banner_image_url,
+      fullSettings: storeSettings
+    } : null,
+    bannerCondition: !!(seller?.banner_image_url || storeSettings?.banner?.banner_image_url),
+    decodedSellerId
+  });
+
   return (
     <StoreContainer>
       <StoreHeader>
         {/* Баннер магазина как фон */}
-        {seller?.banner_image_url && (
+        {(() => {
+          const hasBanner = !!(seller?.banner_image_url || storeSettings?.banner?.banner_image_url);
+          console.log('🔍 Проверка отображения баннера:', {
+            seller_banner: seller?.banner_image_url,
+            store_banner: storeSettings?.banner?.banner_image_url,
+            hasBanner,
+            willRender: hasBanner
+          });
+          return hasBanner;
+        })() && (
           <BannerBackground>
             {(() => {
-              const bannerUrl = `${process.env.REACT_APP_API_URL?.replace('/api', '') || 'http://localhost:3001'}${seller.banner_image_url.startsWith('/') ? '' : '/'}${seller.banner_image_url}`;
+              const bannerUrl = seller?.banner_image_url || storeSettings?.banner?.banner_image_url;
+              const fullBannerUrl = getBannerUrl(bannerUrl);
               console.log('🔍 Формирование URL баннера:', {
-                banner_image_url: seller.banner_image_url,
-                baseUrl: process.env.REACT_APP_API_URL?.replace('/api', '') || 'http://localhost:3001',
-                finalUrl: bannerUrl
+                seller_banner: seller?.banner_image_url,
+                store_banner: storeSettings?.banner?.banner_image_url,
+                selected_banner: bannerUrl,
+                finalUrl: fullBannerUrl
               });
               return (
                 <img 
-                  src={bannerUrl}
+                  src={fullBannerUrl}
                   alt="Баннер магазина" 
                   onError={(e) => {
                     console.error('❌ Ошибка загрузки баннера:', e.target.src);
+                    console.error('❌ Детали ошибки:', {
+                      src: e.target.src,
+                      naturalWidth: e.target.naturalWidth,
+                      naturalHeight: e.target.naturalHeight,
+                      complete: e.target.complete
+                    });
                     e.target.style.display = 'none';
                     // Показываем fallback
                     e.target.nextSibling.style.display = 'block';
                   }}
-                  onLoad={() => {
-                    console.log('✅ Баннер успешно загружен:', bannerUrl);
+                  onLoad={(e) => {
+                    console.log('✅ Баннер успешно загружен:', fullBannerUrl);
+                    console.log('✅ Детали изображения:', {
+                      src: fullBannerUrl,
+                      naturalWidth: e.target.naturalWidth,
+                      naturalHeight: e.target.naturalHeight,
+                      complete: e.target.complete
+                    });
                   }}
                 />
               );
@@ -980,7 +1413,7 @@ function SellerStorePage() {
         {/* Основной контент магазина */}
         <div style={{ position: 'relative', zIndex: 10 }}>
           <SellerAvatar>{seller.avatar}</SellerAvatar>
-        <SellerName>{seller.name}</SellerName>
+        <SellerName>{seller.store_name || seller.name}</SellerName>
         <SellerLocation>
           <FaMapMarkerAlt />
           {seller.location}
@@ -1133,6 +1566,122 @@ function SellerStorePage() {
         </InfoCard>
       </StoreInfo>
 
+      {/* Акции продавца */}
+      {promotions && promotions.length > 0 && (
+        <PromotionsSection>
+          <PromotionsHeader>
+            <h2>🎉 Специальные предложения</h2>
+            <p>Уникальные комплекты товаров по выгодным ценам для ваших мероприятий</p>
+          </PromotionsHeader>
+          
+          <PromotionsGrid>
+            {promotions.map((promotion, index) => (
+              <PromotionCardWithHover
+                key={promotion.id}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: index * 0.1 }}
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                onClick={() => navigate(`/promotion/${promotion.id}`)}
+              >
+                <PromotionImageContainer>
+                  {promotion.cover_image_url ? (
+                    <img 
+                      alt={promotion.title} 
+                      src={getProductImageUrl(promotion.cover_image_url)}
+                    />
+                  ) : (
+                    <div style={{ 
+                      width: '100%', 
+                      height: '100%', 
+                      display: 'flex', 
+                      alignItems: 'center', 
+                      justifyContent: 'center', 
+                      color: 'white',
+                      fontSize: '3rem',
+                      fontWeight: 'bold',
+                      textShadow: '2px 2px 4px rgba(0,0,0,0.3)'
+                    }}>
+                      🎉
+                    </div>
+                  )}
+                  
+                  <PromotionBadge>
+                    {promotion.featured ? '⭐ Рекомендуем' : '🔥 Акция'}
+                  </PromotionBadge>
+                  
+                  {/* Уведомление о тестировании */}
+                  <div style={{
+                    position: 'absolute',
+                    bottom: '8px',
+                    left: '8px',
+                    background: 'rgba(251, 191, 36, 0.9)',
+                    color: '#92400e',
+                    padding: '4px 8px',
+                    borderRadius: '6px',
+                    fontSize: '0.7rem',
+                    fontWeight: '600',
+                    backdropFilter: 'blur(4px)',
+                    border: '1px solid rgba(251, 191, 36, 0.3)'
+                  }}>
+                    🧪 Тест
+                  </div>
+                </PromotionImageContainer>
+                
+                <PromotionContent>
+                  <PromotionTitle>{promotion.title}</PromotionTitle>
+                  
+                  {promotion.description && (
+                    <PromotionDescription>{promotion.description}</PromotionDescription>
+                  )}
+                  
+                  {/* Уведомление о тестировании в контенте */}
+                  <div style={{
+                    marginBottom: '1rem',
+                    padding: '8px 12px',
+                    background: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)',
+                    border: '1px solid #f59e0b',
+                    borderRadius: '8px',
+                    fontSize: '0.8rem',
+                    color: '#92400e',
+                    textAlign: 'center',
+                    fontWeight: '500'
+                  }}>
+                    🧪 Раздел в разработке
+                  </div>
+                  
+                  <PromotionPrice>
+                    {promotion.price}
+                    <span className="currency">₽</span>
+                  </PromotionPrice>
+                  
+                  <PromotionPeriod>
+                    <span className="icon">⏰</span>
+                    {promotion.starts_at ? new Date(promotion.starts_at).toLocaleDateString('ru-RU') : 'Действует'}
+                    {promotion.ends_at && ` — ${new Date(promotion.ends_at).toLocaleDateString('ru-RU')}`}
+                  </PromotionPeriod>
+                  
+                  <PromotionButton onClick={() => navigate(`/promotion/${promotion.id}`)}>
+                    Перейти к акции →
+                  </PromotionButton>
+                </PromotionContent>
+              </PromotionCardWithHover>
+            ))}
+          </PromotionsGrid>
+        </PromotionsSection>
+      )}
+      
+      {promotions && promotions.length === 0 && (
+        <PromotionsSection>
+          <PromotionsEmpty>
+            <div className="icon">🎯</div>
+            <h3>Пока нет активных акций</h3>
+            <p>Следите за обновлениями! Скоро появятся специальные предложения и комплекты товаров.</p>
+          </PromotionsEmpty>
+        </PromotionsSection>
+      )}
+
       <StoreLayout>
         <CategoriesSidebar>
           <CategoriesTitle>Категории</CategoriesTitle>
@@ -1183,9 +1732,9 @@ function SellerStorePage() {
                         onClick={() => navigate(`/product/${product.id}`)}
                       >
                         <ProductImage>
-                          {product.primary_image ? (
+                          {(product.primary_image || product.main_image) ? (
                             <img 
-                              src={`${process.env.REACT_APP_API_URL?.replace('/api', '') || 'http://localhost:3001'}${product.primary_image.startsWith('/') ? '' : '/'}${product.primary_image}`} 
+                              src={getProductImageUrl(product.primary_image || product.main_image)} 
                               alt={product.title}
                               onError={(e) => {
                                 e.target.style.display = 'none';
@@ -1194,7 +1743,7 @@ function SellerStorePage() {
                             />
                           ) : null}
                           <div style={{ 
-                            display: product.primary_image ? 'none' : 'flex',
+                            display: (product.primary_image || product.main_image) ? 'none' : 'flex',
                             width: '100%', 
                             height: '100%', 
                             alignItems: 'center', 
@@ -1287,31 +1836,30 @@ function SellerStorePage() {
                           whileTap={{ scale: 0.98 }}
                           onClick={() => navigate(`/product/${product.id}`)}
                         >
-                          <ProductImage>
-                            {product.primary_image ? (
-                              <img 
-                                src={`${process.env.REACT_APP_API_URL?.replace('/api', '') || 'http://localhost:3001'}${product.primary_image.startsWith('/') ? '' : '/'}${product.primary_image}`} 
-                                alt={product.title}
-                                onError={(e) => {
-                                  e.target.style.display = 'none';
-                                  e.target.nextSibling.style.display = 'flex';
-                                }}
-                              />
-                            ) : null}
-                            <div style={{ 
-                              display: product.primary_image ? 'none' : 'flex',
-                              width: '100%', 
-                              height: '100%', 
-                              alignItems: 'center', 
-                              justifyContent: 'center',
-                              background: 'linear-gradient(135deg, #ff6b35 0%, #f7931e 100%)',
-                              color: 'white',
-                              fontSize: '2rem',
-                              fontWeight: 'bold'
-                            }}>
-                              {initials}
-                            </div>
-                          </ProductImage>
+                                                  <ProductImage>
+                          {(product.primary_image || product.main_image) ? (
+                            <img 
+                              src={getProductImageUrl(product.primary_image || product.main_image)} 
+                              alt={product.title}
+                              onError={(e) => {
+                                e.target.style.display = 'none';
+                                e.target.nextSibling.style.display = 'flex';
+                              }}
+                            />
+                          ) : null}
+                          <div style={{ 
+                            display: (product.primary_image || product.main_image) ? 'none' : 'flex',
+                            width: '100%', 
+                            height: '100%', 
+                            justifyContent: 'center',
+                            background: 'linear-gradient(135deg, #ff6b35 0%, #f7931e 100%)',
+                            color: 'white',
+                            fontSize: '2rem',
+                            fontWeight: 'bold'
+                          }}>
+                            {initials}
+                          </div>
+                        </ProductImage>
                           
                           <ProductInfo>
                             <ProductTitle>{product.title}</ProductTitle>

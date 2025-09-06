@@ -1,0 +1,66 @@
+version: '3.8'
+
+services:
+  # PostgreSQL база данных
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: arenda_db
+      POSTGRES_USER: arenda_user
+      POSTGRES_PASSWORD: arenda_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - arenda-network
+
+  # API сервер
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: arenda_db
+      DB_USER: arenda_user
+      DB_PASSWORD: arenda_password
+      JWT_SECRET: your-super-secret-jwt-key-change-in-production
+      CLOUDINARY_CLOUD_NAME: your-cloudinary-name
+      CLOUDINARY_API_KEY: your-cloudinary-key
+      CLOUDINARY_API_SECRET: your-cloudinary-secret
+      TELEGRAM_BOT_TOKEN: your-telegram-bot-token
+      EMAIL_HOST: smtp.gmail.com
+      EMAIL_PORT: 587
+      EMAIL_USER: your-email@gmail.com
+      EMAIL_PASS: your-app-password
+    ports:
+      - "3001:3001"
+    depends_on:
+      - postgres
+    volumes:
+      - ./api/uploads:/app/uploads
+    networks:
+      - arenda-network
+
+  # Frontend приложение
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "80:80"
+    depends_on:
+      - api
+    networks:
+      - arenda-network
+
+volumes:
+  postgres_data:
+
+networks:
+  arenda-network:
+    driver: bridge

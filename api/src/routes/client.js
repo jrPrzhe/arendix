@@ -33,7 +33,7 @@ router.get('/stats', authenticateToken, requireClient, async (req, res) => {
     const statsResult = await query(`
       SELECT 
         (SELECT COUNT(*) FROM bookings WHERE client_id = $1) as total_bookings,
-        (SELECT COUNT(*) FROM bookings WHERE client_id = $1 AND status = 'in_progress') as active_bookings,
+        (SELECT COUNT(*) FROM bookings WHERE client_id = $1 AND status IN ('in_progress', 'confirmed', 'ready', 'paid')) as active_bookings,
         (SELECT COUNT(*) FROM bookings WHERE client_id = $1 AND status = 'completed') as completed_bookings,
         (SELECT COUNT(*) FROM bookings WHERE client_id = $1 AND status = 'cancelled') as cancelled_bookings,
         (SELECT COALESCE(SUM(total_amount), 0) FROM bookings WHERE client_id = $1 AND status = 'completed') as total_spent,
@@ -51,6 +51,21 @@ router.get('/stats', authenticateToken, requireClient, async (req, res) => {
       WHERE b.client_id = $1 
         AND b.created_at >= NOW() - INTERVAL '30 days'
       GROUP BY DATE(b.created_at)
+      ORDER BY date DESC
+    `, [clientId]);
+
+    // Статистика активности клиента по дням (просмотры через фавориты и бронирования)
+    const dailyActivityStats = await query(`
+      SELECT 
+        DATE(created_at) as date,
+        COUNT(*) as activity_count
+      FROM (
+        SELECT created_at FROM bookings WHERE client_id = $1
+        UNION ALL
+        SELECT created_at FROM favorites WHERE user_id = $1
+      ) activities
+      WHERE created_at >= NOW() - INTERVAL '30 days'
+      GROUP BY DATE(created_at)
       ORDER BY date DESC
     `, [clientId]);
 
@@ -78,6 +93,7 @@ router.get('/stats', authenticateToken, requireClient, async (req, res) => {
       success: true,
       stats: statsResult.rows[0],
       monthlyStats: monthlyStats.rows,
+      dailyActivityStats: dailyActivityStats.rows,
       recentBookings: recentBookings.rows
     });
   } catch (error) {
@@ -117,20 +133,33 @@ router.get('/bookings', authenticateToken, requireClient, async (req, res) => {
         b.seller_agreement_accepted_at,
         b.agreement_terms,
         b.agreement_version,
+        b.contract_type,
+        b.delivery_type,
+        b.delivery_address,
+        b.delivery_cost,
+        b.client_contract_data,
+        b.seller_contract_data,
         p.id as product_id,
         p.title as product_name,
         p.price_per_day as product_price,
         c.name as category_name,
         u.id as seller_id,
         CONCAT(u.first_name, ' ', u.last_name) as seller_name,
+        u.first_name as seller_first_name,
+        u.last_name as seller_last_name,
         u.email as seller_email,
         u.phone as seller_phone,
+        client_user.first_name as client_first_name,
+        client_user.last_name as client_last_name,
+        client_user.email as client_email,
+        client_user.phone as client_phone,
         (SELECT COUNT(*) FROM messages WHERE booking_id = b.id) as messages_count,
         (SELECT COUNT(*) FROM messages WHERE booking_id = b.id AND sender_id != $1 AND is_read = false) as unread_messages
       FROM bookings b
       JOIN products p ON b.product_id = p.id
       LEFT JOIN categories c ON p.category_id = c.id
       JOIN users u ON p.seller_id = u.id
+      JOIN users client_user ON b.client_id = client_user.id
       WHERE ${whereClause}
       ORDER BY b.created_at DESC
       LIMIT $${params.length + 1} OFFSET $${params.length + 2}
@@ -181,6 +210,12 @@ router.get('/bookings/:id', authenticateToken, requireClient, async (req, res) =
         b.seller_agreement_accepted_at,
         b.agreement_terms,
         b.agreement_version,
+        b.contract_type,
+        b.delivery_type,
+        b.delivery_address,
+        b.delivery_cost,
+        b.client_contract_data,
+        b.seller_contract_data,
         p.id as product_id,
         p.title as product_name,
         p.description as product_description,
@@ -191,13 +226,20 @@ router.get('/bookings/:id', authenticateToken, requireClient, async (req, res) =
         c.name as category_name,
         u.id as seller_id,
         CONCAT(u.first_name, ' ', u.last_name) as seller_name,
+        u.first_name as seller_first_name,
+        u.last_name as seller_last_name,
         u.email as seller_email,
         u.phone as seller_phone,
+        client_user.first_name as client_first_name,
+        client_user.last_name as client_last_name,
+        client_user.email as client_email,
+        client_user.phone as client_phone,
         (SELECT COUNT(*) FROM product_images WHERE product_id = p.id) as images_count
       FROM bookings b
       JOIN products p ON b.product_id = p.id
       LEFT JOIN categories c ON p.category_id = c.id
       JOIN users u ON p.seller_id = u.id
+      JOIN users client_user ON b.client_id = client_user.id
       WHERE b.id = $1 AND b.client_id = $2
     `, [id, clientId]);
 
@@ -307,12 +349,16 @@ router.get('/favorites', authenticateToken, requireClient, async (req, res) => {
         c.name as category_name,
         CONCAT(u.first_name, ' ', u.last_name) as seller_name,
         u.email as seller_email,
+        city.name as seller_city,
+        city.region as seller_region,
         (SELECT COUNT(*) FROM product_images WHERE product_id = p.id) as images_count,
         (SELECT image_url FROM product_images WHERE product_id = p.id AND is_primary = true LIMIT 1) as main_image
       FROM favorites f
       JOIN products p ON f.product_id = p.id
       LEFT JOIN categories c ON p.category_id = c.id
       JOIN users u ON p.seller_id = u.id
+      LEFT JOIN seller_store_settings sss ON u.id = sss.seller_id
+      LEFT JOIN cities city ON sss.city_id = city.id
       WHERE f.user_id = $1 AND p.status = 'active'
       ORDER BY f.created_at DESC
       LIMIT $2 OFFSET $3

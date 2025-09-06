@@ -1,18 +1,28 @@
 const express = require('express');
 const router = express.Router();
 const { query } = require('../../config/database');
+const { authenticateToken } = require('../../middleware/auth');
 
-// Получение информации о конкретном продавце
-router.get('/:id', async (req, res) => {
+// Получение профиля текущего аутентифицированного продавца
+router.get('/profile', authenticateToken, async (req, res) => {
   try {
-    const { id } = req.params;
+    const sellerId = req.user.id;
+    
+    // Проверяем, что пользователь является продавцом
+    if (req.user.role !== 'seller') {
+      return res.status(403).json({ 
+        success: false, 
+        error: 'Доступ запрещен. Требуется роль продавца.' 
+      });
+    }
     
     const sellerResult = await query(`
       SELECT 
         u.id,
         u.first_name,
         u.last_name,
-        CONCAT(u.first_name, ' ', u.last_name) as name,
+        u.store_name,
+        COALESCE(u.store_name, CONCAT(u.first_name, ' ', u.last_name)) as name,
         u.bio as description,
         u.rating,
         u.total_reviews as reviews_count,
@@ -24,13 +34,176 @@ router.get('/:id', async (req, res) => {
         u.avatar_url,
         u.status as is_active,
         u.identity_verified as verified,
+        u.store_verified as store_verified,
+        u.company_inn,
+        u.company_name,
+        u.company_address,
+        u.company_phone,
+        u.company_email,
+        u.company_website,
+        u.company_description,
+        u.company_registration_date,
+        u.company_legal_form,
+        u.company_ogrn,
+        u.company_kpp,
+        u.company_bank_name,
+        u.company_bank_account,
+        u.company_bank_bik,
+        u.company_bank_correspondent_account,
         (SELECT COUNT(*) FROM products WHERE seller_id = u.id AND status = 'active') as products_count,
         (SELECT COUNT(*) FROM bookings b 
          JOIN products p ON b.product_id = p.id 
          WHERE p.seller_id = u.id AND b.status = 'completed') as completed_orders,
         (SELECT COALESCE(AVG(r.rating), 0) FROM reviews r WHERE r.reviewed_id = u.id) as avg_rating,
         CASE 
-          WHEN sb.banner_image_url IS NOT NULL THEN CONCAT('/', sb.banner_image_url)
+          WHEN sb.banner_image_url IS NOT NULL THEN sb.banner_image_url
+          ELSE NULL 
+        END as banner_image_url
+      FROM users u
+      LEFT JOIN seller_banners sb ON u.id = sb.seller_id AND sb.is_active = true
+      WHERE u.id = $1 AND u.role = 'seller'
+    `, [sellerId]);
+
+    if (sellerResult.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Продавец не найден' });
+    }
+
+    res.json({
+      success: true,
+      profile: sellerResult.rows[0]
+    });
+  } catch (error) {
+    console.error('Ошибка получения профиля продавца:', error);
+    res.status(500).json({ success: false, error: 'Ошибка получения профиля продавца' });
+  }
+});
+
+// Обновление профиля текущего аутентифицированного продавца
+router.put('/profile', authenticateToken, async (req, res) => {
+  try {
+    const sellerId = req.user.id;
+    
+    // Проверяем, что пользователь является продавцом
+    if (req.user.role !== 'seller') {
+      return res.status(403).json({ 
+        success: false, 
+        error: 'Доступ запрещен. Требуется роль продавца.' 
+      });
+    }
+    
+    const {
+      first_name,
+      last_name,
+      store_name,
+      bio,
+      city,
+      address,
+      phone,
+      company_inn,
+      company_name,
+      company_address,
+      company_phone,
+      company_email,
+      company_website,
+      company_description,
+      company_registration_date,
+      company_legal_form,
+      company_ogrn,
+      company_kpp,
+      company_bank_name,
+      company_bank_account,
+      company_bank_bik,
+      company_bank_correspondent_account
+    } = req.body;
+    
+    // Обновляем профиль продавца
+    const updateResult = await query(`
+      UPDATE users 
+      SET 
+        first_name = COALESCE($1, first_name),
+        last_name = COALESCE($2, last_name),
+        store_name = COALESCE($3, store_name),
+        bio = COALESCE($4, bio),
+        city = COALESCE($5, city),
+        address = COALESCE($6, address),
+        phone = COALESCE($7, phone),
+        company_inn = COALESCE($8, company_inn),
+        company_name = COALESCE($9, company_name),
+        company_address = COALESCE($10, company_address),
+        company_phone = COALESCE($11, company_phone),
+        company_email = COALESCE($12, company_email),
+        company_website = COALESCE($13, company_website),
+        company_description = COALESCE($14, company_description),
+        company_registration_date = COALESCE($15, company_registration_date),
+        company_legal_form = COALESCE($16, company_legal_form),
+        company_ogrn = COALESCE($17, company_ogrn),
+        company_kpp = COALESCE($18, company_kpp),
+        company_bank_name = COALESCE($19, company_bank_name),
+        company_bank_account = COALESCE($20, company_bank_account),
+        company_bank_bik = COALESCE($21, company_bank_bik),
+        company_bank_correspondent_account = COALESCE($22, company_bank_correspondent_account),
+        updated_at = NOW()
+      WHERE id = $23 AND role = 'seller'
+      RETURNING id, first_name, last_name, store_name, bio, city, address, phone,
+                company_inn, company_name, company_address, company_phone, company_email,
+                company_website, company_description, company_registration_date,
+                company_legal_form, company_ogrn, company_kpp, company_bank_name,
+                company_bank_account, company_bank_bik, company_bank_correspondent_account
+    `, [
+      first_name, last_name, store_name, bio, city, address, phone,
+      company_inn, company_name, company_address, company_phone, company_email,
+      company_website, company_description, company_registration_date,
+      company_legal_form, company_ogrn, company_kpp, company_bank_name,
+      company_bank_account, company_bank_bik, company_bank_correspondent_account,
+      sellerId
+    ]);
+
+    if (updateResult.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Продавец не найден' });
+    }
+
+    res.json({
+      success: true,
+      message: 'Профиль успешно обновлен',
+      profile: updateResult.rows[0]
+    });
+  } catch (error) {
+    console.error('Ошибка обновления профиля продавца:', error);
+    res.status(500).json({ success: false, error: 'Ошибка обновления профиля продавца' });
+  }
+});
+
+// Получение информации о конкретном продавце
+router.get('/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    const sellerResult = await query(`
+      SELECT 
+        u.id,
+        u.first_name,
+        u.last_name,
+        u.store_name,
+        COALESCE(u.store_name, CONCAT(u.first_name, ' ', u.last_name)) as name,
+        u.bio as description,
+        u.rating,
+        u.total_reviews as reviews_count,
+        u.created_at,
+        u.city,
+        u.address,
+        u.phone,
+        u.email,
+        u.avatar_url,
+        u.status as is_active,
+        u.identity_verified as verified,
+        u.store_verified as store_verified,
+        (SELECT COUNT(*) FROM products WHERE seller_id = u.id AND status = 'active') as products_count,
+        (SELECT COUNT(*) FROM bookings b 
+         JOIN products p ON b.product_id = p.id 
+         WHERE p.seller_id = u.id AND b.status = 'completed') as completed_orders,
+        (SELECT COALESCE(AVG(r.rating), 0) FROM reviews r WHERE r.reviewed_id = u.id) as avg_rating,
+        CASE 
+          WHEN sb.banner_image_url IS NOT NULL THEN sb.banner_image_url
           ELSE NULL 
         END as banner_image_url
       FROM users u
@@ -42,9 +215,20 @@ router.get('/:id', async (req, res) => {
       return res.status(404).json({ success: false, error: 'Продавец не найден' });
     }
 
+    const seller = sellerResult.rows[0];
+    console.log('📋 Данные продавца из БД:', {
+      id: seller.id,
+      name: seller.name,
+      products_count: seller.products_count,
+      completed_orders: seller.completed_orders,
+      reviews_count: seller.reviews_count,
+      rating: seller.rating,
+      avg_rating: seller.avg_rating
+    });
+
     res.json({
       success: true,
-      seller: sellerResult.rows[0]
+      seller: seller
     });
   } catch (error) {
     console.error('Ошибка получения информации о продавце:', error);

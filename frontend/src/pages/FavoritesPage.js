@@ -2,8 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { motion } from 'framer-motion';
-import { FaHeart, FaShoppingCart, FaTrash, FaArrowLeft } from 'react-icons/fa';
+import { FaHeart, FaShoppingCart, FaTrash, FaMapMarkerAlt, FaSpinner } from 'react-icons/fa';
+import { useCart } from '../utils/cartContext';
+import { getProductImageUrl } from '../utils/imageUtils';
 import { useAuth } from '../utils/authContext';
+import { favoritesAPI } from '../utils/api';
 
 const FavoritesContainer = styled.div`
   max-width: 1200px;
@@ -178,61 +181,148 @@ const BrowseButton = styled.button`
   }
 `;
 
-// Моковые данные избранного (в реальном приложении будут загружаться с сервера)
-const mockFavorites = [
-  {
-    id: 1,
-    productId: '04687cbb-8c0f-4847-b329-f26cfd6711a6',
-    title: 'Тестовый товар для аренды',
-    price_per_day: 1000,
-    pickup_address: 'Москва, ул. Тестовая, 1',
-    images: []
-  }
-];
+const LoadingSpinner = styled.div`
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 4rem 2rem;
+  color: #6b7280;
+  font-size: 1.2rem;
+  gap: 0.5rem;
+`;
+
+const ErrorMessage = styled.div`
+  text-align: center;
+  padding: 4rem 2rem;
+  color: #ef4444;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  margin: 2rem 0;
+`;
 
 function FavoritesPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [favorites, setFavorites] = useState(mockFavorites);
+  const [favorites, setFavorites] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  // Загрузка избранного при монтировании компонента
+  useEffect(() => {
+    if (user) {
+      loadFavorites();
+    }
+  }, [user]);
+
+  const loadFavorites = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      
+      const response = await favoritesAPI.getFavorites();
+      
+      if (response.data.success) {
+        setFavorites(response.data.favorites);
+      } else {
+        setError('Ошибка загрузки избранного: ' + response.data.error);
+      }
+    } catch (error) {
+      console.error('Ошибка загрузки избранного:', error);
+      setError('Не удалось загрузить избранное');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleAddToCart = (product) => {
     // TODO: Добавить в корзину
     console.log('Добавление в корзину:', product);
   };
 
-  const handleRemoveFromFavorites = (productId) => {
-    setFavorites(prev => prev.filter(item => item.productId !== productId));
+  const handleRemoveFromFavorites = async (productId) => {
+    try {
+      await favoritesAPI.removeFromFavorites(productId);
+      setFavorites(prev => prev.filter(item => item.product_id !== productId));
+      console.log('Товар удален из избранного');
+    } catch (error) {
+      console.error('Ошибка удаления из избранного:', error);
+      alert('Не удалось удалить товар из избранного');
+    }
   };
 
   if (!user) {
-    return <div>Загрузка...</div>;
+    return (
+      <FavoritesContainer>
+        <LoadingSpinner>
+          <FaSpinner style={{ animation: 'spin 1s linear infinite' }} />
+          Требуется авторизация
+        </LoadingSpinner>
+      </FavoritesContainer>
+    );
+  }
+
+  if (loading) {
+    return (
+      <FavoritesContainer>
+        <LoadingSpinner>
+          <FaSpinner style={{ animation: 'spin 1s linear infinite' }} />
+          Загрузка избранного...
+        </LoadingSpinner>
+      </FavoritesContainer>
+    );
   }
 
   return (
     <FavoritesContainer>
       <FavoritesHeader>
         <BackButton onClick={() => navigate('/')}>
-          <FaArrowLeft />
+          <FaMapMarkerAlt />
           Назад
         </BackButton>
         <FavoritesTitle>Избранное ({favorites.length})</FavoritesTitle>
       </FavoritesHeader>
 
-      {favorites.length > 0 ? (
+      {error && (
+        <ErrorMessage>
+          <h3>Ошибка загрузки</h3>
+          <p>{error}</p>
+          <button 
+            onClick={loadFavorites}
+            style={{
+              marginTop: '1rem',
+              padding: '0.5rem 1rem',
+              background: '#ef4444',
+              color: 'white',
+              border: 'none',
+              borderRadius: '6px',
+              cursor: 'pointer'
+            }}
+          >
+            Попробовать снова
+          </button>
+        </ErrorMessage>
+      )}
+
+      {!error && favorites.length > 0 ? (
         <ProductsGrid>
           {favorites.map((product) => (
             <ProductCard
-              key={product.id}
+              key={product.favorite_id}
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
-              onClick={() => navigate(`/product/${product.productId}`)}
+              onClick={() => navigate(`/product/${product.product_id}`)}
             >
               <ProductImage>
-                {product.images && product.images.length > 0 ? (
+                {product.main_image ? (
                   <img 
-                    src={product.images[0].image_url} 
+                    src={getProductImageUrl(product.main_image)} 
                     alt={product.title}
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    onError={(e) => {
+                      console.error('Ошибка загрузки изображения:', e.target.src);
+                      e.target.style.display = 'none';
+                    }}
                   />
                 ) : (
                   '🖼️'
@@ -243,29 +333,33 @@ function FavoritesPage() {
                 <ProductTitle>{product.title}</ProductTitle>
                 <ProductPrice>{product.price_per_day} ₽/день</ProductPrice>
                 <ProductLocation>
-                  📍 {product.pickup_address || 'Адрес не указан'}
+                  📍 {product.seller_city || product.seller_name || 'Не указан'}
                 </ProductLocation>
                 
+                {product.category_name && (
+                  <div style={{ 
+                    fontSize: '0.8rem', 
+                    color: '#6b7280', 
+                    marginBottom: '0.5rem',
+                    background: '#f3f4f6',
+                    padding: '0.2rem 0.5rem',
+                    borderRadius: '4px',
+                    display: 'inline-block'
+                  }}>
+                    {product.category_name}
+                  </div>
+                )}
+                
                 <ProductActions>
-                  <ActionButton
-                    className="primary"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleAddToCart(product);
-                    }}
-                  >
-                    <FaShoppingCart />
-                    В корзину
-                  </ActionButton>
-                  
                   <ActionButton
                     className="danger"
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleRemoveFromFavorites(product.productId);
+                      handleRemoveFromFavorites(product.product_id);
                     }}
                   >
                     <FaTrash />
+                    Удалить
                   </ActionButton>
                 </ProductActions>
               </ProductInfo>

@@ -29,6 +29,7 @@ CREATE TABLE users (
     -- Личная информация
     first_name VARCHAR(100) NOT NULL,
     last_name VARCHAR(100) NOT NULL,
+    store_name VARCHAR(255),
     phone VARCHAR(20),
     avatar_url TEXT,
     
@@ -47,6 +48,7 @@ CREATE TABLE users (
     email_verified BOOLEAN DEFAULT FALSE,
     phone_verified BOOLEAN DEFAULT FALSE,
     identity_verified BOOLEAN DEFAULT FALSE,
+    store_verified BOOLEAN DEFAULT FALSE,
     
     -- Настройки
     notifications_enabled BOOLEAN DEFAULT TRUE,
@@ -69,6 +71,8 @@ CREATE INDEX idx_users_role ON users(role);
 CREATE INDEX idx_users_status ON users(status);
 CREATE INDEX idx_users_city ON users(city);
 CREATE INDEX idx_users_rating ON users(rating DESC);
+CREATE INDEX idx_users_store_name ON users(store_name);
+CREATE INDEX idx_users_store_verified ON users(store_verified);
 
 -- ========================================
 -- КАТЕГОРИИ ТОВАРОВ

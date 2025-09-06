@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Новостная лента UXUI 2025</title>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        :root {
+            --primary: #8b5cf6;
+            --primary-dark: #7c3aed;
+            --secondary: #06b6d4;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --dark-bg: #0f172a;
+            --dark-card: #1e293b;
+            --dark-text: #e2e8f0;
+            --dark-text-secondary: #94a3b8;
+            --dark-border: #334155;
+            --border-radius: 1rem;
+            --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+            --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+            --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+            --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+            --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+            --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            color: var(--dark-text);
+            background-color: var(--dark-bg);
+            min-height: 100vh;
+            padding: 2rem 1rem;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        /* Category Filters */
+        .category-filters {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+            margin-bottom: 2rem;
+            padding: 0.5rem;
+            background-color: var(--dark-card);
+            border-radius: var(--border-radius);
+            border: 1px solid var(--dark-border);
+        }
+
+        .category-btn {
+            padding: 0.5rem 1rem;
+            background-color: transparent;
+            color: var(--dark-text-secondary);
+            border: 1px solid var(--dark-border);
+            border-radius: 9999px;
+            font-size: 0.875rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: var(--transition);
+        }
+
+        .category-btn.active {
+            background-color: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+
+        .category-btn:hover:not(.active) {
+            background-color: rgba(139, 92, 246, 0.1);
+            color: var(--primary);
+            border-color: var(--primary);
+        }
+
+        /* News Grid */
+        .news-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .news-card {
+            background-color: var(--dark-card);
+            border-radius: var(--border-radius);
+            border: 1px solid var(--dark-border);
+            overflow: hidden;
+            transition: var(--transition);
+        }
+
+        .news-card:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-xl);
+        }
+
+        .news-header {
+            padding: 1rem 1.5rem;
+            border-bottom: 1px solid var(--dark-border);
+        }
+
+        .trending-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            background-color: var(--danger);
+            color: white;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+        }
+
+        .news-meta {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            margin-bottom: 0.75rem;
+            color: var(--dark-text-secondary);
+            font-size: 0.875rem;
+        }
+
+        .category-tag {
+            background-color: rgba(139, 92, 246, 0.1);
+            color: var(--primary);
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-size: 0.875rem;
+            font-weight: 500;
+        }
+
+        .read-time {
+            display: flex;
+            align-items: center;
+            gap: 0.25rem;
+        }
+
+        .news-content {
+            padding: 1.5rem;
+        }
+
+        .news-title {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: var(--dark-text);
+            margin-bottom: 0.75rem;
+            line-height: 1.3;
+        }
+
+        .news-excerpt {
+            color: var(--dark-text-secondary);
+            margin-bottom: 1.5rem;
+            font-size: 0.875rem;
+            line-height: 1.5;
+        }
+
+        .author-info {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-top: 1rem;
+            border-top: 1px solid var(--dark-border);
+        }
+
+        .author {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .author-name {
+            font-size: 0.875rem;
+            color: var(--dark-text);
+            font-weight: 500;
+        }
+
+        .author-date {
+            font-size: 0.75rem;
+            color: var(--dark-text-secondary);
+        }
+
+        .news-actions {
+            display: flex;
+            align-items: center;
+            gap: 1.5rem;
+            color: var(--dark-text-secondary);
+            font-size: 0.875rem;
+        }
+
+        .action-count {
+            display: flex;
+            align-items: center;
+            gap: 0.25rem;
+        }
+
+        /* Load More */
+        .load-more {
+            text-align: center;
+            margin-top: 1rem;
+        }
+
+        .load-more-btn {
+            background: linear-gradient(90deg, var(--primary) 0%, var(--secondary) 100%);
+            color: white;
+            padding: 0.75rem 2rem;
+            border-radius: 9999px;
+            font-weight: 600;
+            border: none;
+            cursor: pointer;
+            box-shadow: var(--shadow-md);
+            transition: var(--transition);
+            font-size: 1rem;
+        }
+
+        .load-more-btn:hover {
+            transform: scale(1.05);
+            box-shadow: var(--shadow-lg);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Category Filters -->
+        <div class="category-filters">
+            <button class="category-btn active">Все</button>
+            <button class="category-btn">Тренды</button>
+            <button class="category-btn">Практика</button>
+            <button class="category-btn">Анализ</button>
+            <button class="category-btn">Доступность</button>
+            <button class="category-btn">Инструменты</button>
+            <button class="category-btn">Кейсы</button>
+        </div>
+
+        <!-- News Grid -->
+        <div class="news-grid">
+            <!-- News Item 1 -->
+            <article class="news-card">
+                <div class="news-header">
+                    <div class="trending-badge">
+                        Тренд
+                    </div>
+                    <div class="news-meta">
+                        <span class="category-tag">Тренды</span>
+                        <div class="read-time">
+                            5 мин
+                        </div>
+                    </div>
+                </div>
+                <div class="news-content">
+                    <h3 class="news-title">Новые тенденции в дизайне интерфейсов: неожиданные решения 2025 года</h3>
+                    <p class="news-excerpt">Исследование показывает, что пользователи предпочитают более органичные формы и плавные переходы между состояниями интерфейса.</p>
+                    <div class="author-info">
+                        <div class="author">
+                            <span class="author-name">Анна Петрова</span>
+                            <span class="author-date">2 часа назад</span>
+                        </div>
+                        <div class="news-actions">
+                            <div class="action-count">
+                                <span>124</span>
+                            </div>
+                            <div class="action-count">
+                                <span>23</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </article>
+
+            <!-- News Item 2 -->
+            <article class="news-card">
+                <div class="news-header">
+                    <div class="news-meta">
+                        <span class="category-tag">Практика</span>
+                        <div class="read-time">
+                            8 мин
+                        </div>
+                    </div>
+                </div>
+                <div class="news-content">
+                    <h3 class="news-title">Как создать эмоционально умные интерфейсы: практическое руководство</h3>
+                    <p class="news-excerpt">Анализ поведения пользователей позволяет адаптировать интерфейс в реальном времени, создавая персонализированный опыт.</p>
+                    <div class="author-info">
+                        <div class="author">
+                            <span class="author-name">Дмитрий Сидоров</span>
+                            <span class="author-date">4 часа назад</span>
+                        </div>
+                        <div class="news-actions">
+                            <div class="action-count">
+                                <span>89</span>
+                            </div>
+                            <div class="action-count">
+                                <span>15</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </article>
+
+            <!-- News Item 3 -->
+            <article class="news-card">
+                <div class="news-header">
+                    <div class="trending-badge">
+                        Тренд
+                    </div>
+                    <div class="news-meta">
+                        <span class="category-tag">Анализ</span>
+                        <div class="read-time">
+                            6 мин
+                        </div>
+                    </div>
+                </div>
+                <div class="news-content">
+                    <h3 class="news-title">Голосовые интерфейсы нового поколения: за и против</h3>
+                    <p class="news-excerpt">Несмотря на рост популярности, голосовые интерфейсы по-прежнему сталкиваются с серьезными вызовами в UX-дизайне.</p>
+                    <div class="author-info">
+                        <div class="author">
+                            <span class="author-name">Елена Козлова</span>
+                            <span class="author-date">6 часов назад</span>
+                        </div>
+                        <div class="news-actions">
+                            <div class="action-count">
+                                <span>156</span>
+                            </div>
+                            <div class="action-count">
+                                <span>31</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </article>
+
+            <!-- News Item 4 -->
+            <article class="news-card">
+                <div class="news-header">
+                    <div class="trending-badge">
+                        Тренд
+                    </div>
+                    <div class="news-meta">
+                        <span class="category-tag">Доступность</span>
+                        <div class="read-time">
+                            7 мин
+                        </div>
+                    </div>
+                </div>
+                <div class="news-content">
+                    <h3 class="news-title">Доступность в цифровом дизайне: новые стандарты 2025</h3>
+                    <p class="news-excerpt">Обновленные рекомендации WCAG 3.0 вводят более гибкие подходы к обеспечению доступности для всех пользователей.</p>
+                    <div class="author-info">
+                        <div class="author">
+                            <span class="author-name">Михаил Иванов</span>
+                            <span class="author-date">8 часов назад</span>
+                        </div>
+                        <div class="news-actions">
+                            <div class="action-count">
+                                <span>203</span>
+                            </div>
+                            <div class="action-count">
+                                <span>42</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </article>
+        </div>
+
+        <!-- Load More -->
+        <div class="load-more">
+            <button class="load-more-btn">
+                Загрузить еще
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Initialize Lucide icons
+        lucide.createIcons();
+        
+        // Category filter functionality
+        const categoryBtns = document.querySelectorAll('.category-btn');
+        categoryBtns.forEach(btn => {
+            btn.addEventListener('click', function() {
+                categoryBtns.forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+            });
+        });
+    </script>
+</body>
+</html>

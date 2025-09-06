@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { FaTrash, FaPlus, FaMinus, FaShoppingCart, FaArrowLeft } from 'react-icons/fa';
 import { useAuth } from '../utils/authContext';
 import { useCart } from '../utils/cartContext';
+import { getProductImageUrl } from '../utils/imageUtils';
 
 const CartContainer = styled.div`
   max-width: 1200px;
@@ -301,8 +302,15 @@ function CartPage() {
     return sum + (item.price_per_day * item.quantity * days);
   }, 0);
 
+  const deliveryTotal = cartItems.reduce((sum, item) => {
+    if (item.deliveryType === 'delivery' && item.delivery_cost) {
+      return sum + parseFloat(item.delivery_cost);
+    }
+    return sum;
+  }, 0);
+
   const serviceFee = subtotal * 0.05; // 5% комиссия
-  const total = subtotal + serviceFee;
+  const total = subtotal + deliveryTotal + serviceFee;
 
   const handleUpdateQuantity = (itemId, newQuantity) => {
     updateQuantity(itemId, newQuantity);
@@ -371,17 +379,23 @@ function CartPage() {
       <CartContent>
         <CartItems>
           {cartItems.map((item) => {
-            const days = Math.ceil((new Date(item.end_date) - new Date(item.start_date)) / (1000 * 60 * 60 * 24));
-            const itemTotal = item.price_per_day * item.quantity * days;
+            const days = Math.ceil((new Date(item.endDate) - new Date(item.startDate)) / (1000 * 60 * 60 * 24));
+            const rentalCost = item.price_per_day * item.quantity * days;
+            const deliveryCost = (item.deliveryType === 'delivery' && item.delivery_cost) ? parseFloat(item.delivery_cost) : 0;
+            const itemTotal = rentalCost + deliveryCost;
             
             return (
               <CartItem key={item.id}>
                 <ItemImage>
                   {item.images && item.images.length > 0 ? (
                     <img 
-                      src={item.images[0].image_url} 
+                                              src={getProductImageUrl(item.images[0].image_url)} 
                       alt={item.title}
                       style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '10px' }}
+                      onError={(e) => {
+                        console.error('Ошибка загрузки изображения:', e.target.src);
+                        e.target.style.display = 'none';
+                      }}
                     />
                   ) : (
                     '🖼️'
@@ -392,9 +406,18 @@ function CartPage() {
                   <ItemTitle>{item.title}</ItemTitle>
                   <ItemPrice>{item.price_per_day} ₽/день</ItemPrice>
                   <ItemLocation>📍 {item.pickup_address}</ItemLocation>
-                                     <div style={{ fontSize: '0.9rem', color: '#6b7280' }}>
-                     📅 {new Date(item.startDate).toLocaleDateString('ru-RU')} - {new Date(item.endDate).toLocaleDateString('ru-RU')} ({days} дней)
-                   </div>
+                  <div style={{ fontSize: '0.9rem', color: '#6b7280' }}>
+                    📅 {new Date(item.startDate).toLocaleDateString('ru-RU')} - {new Date(item.endDate).toLocaleDateString('ru-RU')} ({days} дней)
+                  </div>
+                  <div style={{ fontSize: '0.9rem', color: '#6b7280', marginTop: '0.25rem' }}>
+                    🚚 {item.deliveryType === 'delivery' ? 'Доставка' : 'Самовывоз'}
+                    {item.deliveryType === 'delivery' && item.deliveryAddress && (
+                      <span> • {item.deliveryAddress.length > 30 ? item.deliveryAddress.substring(0, 30) + '...' : item.deliveryAddress}</span>
+                    )}
+                    {item.deliveryType === 'delivery' && item.delivery_cost > 0 && (
+                      <span> • +{item.delivery_cost} ₽</span>
+                    )}
+                  </div>
                 </ItemInfo>
                 
                 <QuantityControl>
@@ -418,7 +441,12 @@ function CartPage() {
                 </QuantityControl>
                 
                 <ItemTotal>
-                  {itemTotal} ₽
+                  {itemTotal.toFixed(2)} ₽
+                  {deliveryCost > 0 && (
+                    <div style={{ fontSize: '0.8rem', color: '#6b7280', fontWeight: 'normal' }}>
+                      (включает доставку: {deliveryCost} ₽)
+                    </div>
+                  )}
                 </ItemTotal>
                 
                                  <RemoveButton onClick={() => handleRemoveItem(item.id)}>
@@ -437,14 +465,21 @@ function CartPage() {
             <span>{subtotal} ₽</span>
           </SummaryRow>
           
+          {deliveryTotal > 0 && (
+            <SummaryRow>
+              <span>Доставка:</span>
+              <span>{deliveryTotal} ₽</span>
+            </SummaryRow>
+          )}
+          
           <SummaryRow>
             <span>Комиссия сервиса (5%):</span>
-            <span>{serviceFee} ₽</span>
+            <span>{serviceFee.toFixed(2)} ₽</span>
           </SummaryRow>
           
           <SummaryRow>
             <span>Итого к оплате:</span>
-            <span>{total} ₽</span>
+            <span>{total.toFixed(2)} ₽</span>
           </SummaryRow>
           
           <CheckoutButton 

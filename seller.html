@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Стать продавцом на Arendix — размещайте декор, мы найдём клиентов</title>
+  <meta name="description" content="Размещайте свой декор на Arendix — маркетплейсе аренды для свадеб и праздников. Мы покажем его покупателям, организуем сделку и подпишем договор.">
+  <style>
+    /* Темная и светлая тема */
+    :root {
+      --bg: #121212;
+      --card-bg: #1e1e1e;
+      --text: #e0e0e0;
+      --text-light: #aaaaaa;
+      --border: #333;
+      --primary: #9d4edd;
+      --secondary: #4d8eff;
+      --accent: #FFD700;
+      --shadow: 0 5px 20px rgba(0,0,0,0.3);
+      --header-gradient: linear-gradient(135deg, #9d4edd 0%, #4d8eff 100%);
+    }
+
+    /* Светлая тема (опционально, можно убрать, если нужна только тёмная) */
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f9f9fc;
+        --card-bg: #ffffff;
+        --text: #1a1a1a;
+        --text-light: #666;
+        --border: #e0e0e0;
+        --primary: #6a11cb;
+        --secondary: #2575fc;
+        --shadow: 0 5px 20px rgba(0,0,0,0.05);
+        --header-gradient: linear-gradient(135deg, #6a11cb 0%, #2575fc 100%);
+      }
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      line-height: 1.6;
+      color: var(--text);
+      background: var(--bg);
+      margin: 0;
+      padding: 0;
+      transition: background 0.4s, color 0.4s;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 40px 20px;
+    }
+
+    /* Шапка */
+    .hero {
+      text-align: center;
+      padding: 80px 20px;
+      background: var(--header-gradient);
+      color: white;
+      border-radius: 16px;
+      margin-bottom: 60px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+    }
+    .hero h1 {
+      font-size: 36px;
+      margin-bottom: 16px;
+    }
+    .hero p {
+      font-size: 18px;
+      max-width: 700px;
+      margin: 0 auto 24px;
+      opacity: 0.9;
+    }
+    .btn-primary {
+      display: inline-block;
+      padding: 16px 32px;
+      background: var(--accent);
+      color: #000;
+      text-decoration: none;
+      font-weight: 600;
+      border-radius: 12px;
+      font-size: 18px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+      transition: all 0.3s;
+    }
+    .btn-primary:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+    }
+
+    /* Что есть на платформе */
+    .platform {
+      margin: 60px 0;
+      text-align: center;
+    }
+    .platform h2 {
+      font-size: 28px;
+      margin-bottom: 40px;
+    }
+    .items-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      justify-content: center;
+      margin-top: 30px;
+    }
+    .item {
+      width: 180px;
+      text-align: center;
+      font-size: 14px;
+      color: var(--text-light);
+    }
+    .item img {
+      width: 100%;
+      border-radius: 12px;
+      margin-bottom: 8px;
+    }
+
+    /* Сравнение: что вы делаете vs что делаем мы */
+    .comparison {
+      margin: 80px 0;
+    }
+    .comparison h2 {
+      text-align: center;
+      font-size: 28px;
+      margin-bottom: 50px;
+    }
+    .comparison-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 30px;
+    }
+    .col {
+      flex: 1;
+      min-width: 300px;
+      background: var(--card-bg);
+      border-radius: 16px;
+      padding: 30px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+    }
+    .col h3 {
+      font-size: 20px;
+      margin-bottom: 20px;
+      color: var(--primary);
+    }
+    .col ul {
+      list-style: none;
+      padding: 0;
+    }
+    .col li {
+      padding: 10px 0;
+      border-bottom: 1px dashed var(--border);
+    }
+    .col li::before {
+      content: "✓";
+      color: var(--accent);
+      font-weight: bold;
+      margin-right: 8px;
+    }
+
+    /* Договор */
+    .contract {
+      text-align: center;
+      padding: 50px 20px;
+      background: var(--card-bg);
+      border-radius: 16px;
+      margin: 60px 0;
+      box-shadow: var(--shadow);
+    }
+    .contract h2 {
+      font-size: 28px;
+      margin-bottom: 16px;
+    }
+    .contract p {
+      color: var(--text-light);
+      max-width: 700px;
+      margin: 0 auto 24px;
+    }
+
+    /* CTA */
+    .cta-section {
+      text-align: center;
+      padding: 60px 20px;
+      background: var(--header-gradient);
+      color: white;
+      border-radius: 16px;
+      margin: 80px 0;
+    }
+    .cta-section h2 {
+      font-size: 32px;
+      margin-bottom: 16px;
+    }
+    .cta-section p {
+      font-size: 18px;
+      opacity: 0.9;
+      max-width: 600px;
+      margin: 0 auto 30px;
+    }
+
+    /* Подвал */
+    .footer {
+      text-align: center;
+      padding: 30px 20px;
+      color: var(--text-light);
+      font-size: 14px;
+      border-top: 1px solid var(--border);
+      margin-top: 60px;
+    }
+    .footer a {
+      color: var(--secondary);
+      text-decoration: none;
+    }
+
+    /* Адаптивность */
+    @media (max-width: 768px) {
+      .hero h1 { font-size: 28px; }
+      .hero p { font-size: 16px; }
+      .items-grid { gap: 15px; }
+      .item { width: 140px; }
+      .comparison-grid { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+
+    <!-- Шапка -->
+    <section class="hero">
+      <h1>Разместите свой декор — мы найдём клиентов</h1>
+      <p>Вы предоставляете предметы — мы занимаемся показом, заказами и безопасностью сделок</p>
+      <a href="#register" class="btn-primary">Начать продавать</a>
+    </section>
+
+    <!-- Что есть на платформе -->
+    <section class="platform">
+      <h2>На Arendix уже ищут декор для:</h2>
+      <div class="items-grid">
+        <div class="item">
+          <img src="https://via.placeholder.com/180x120/6a11cb/ffffff?text=Свадьба" alt="Свадьба">
+          <p>Свадьбы</p>
+        </div>
+        <div class="item">
+          <img src="https://via.placeholder.com/180x120/2575fc/ffffff?text=Детский" alt="Детский праздник">
+          <p>Детские праздники</p>
+        </div>
+        <div class="item">
+          <img src="https://via.placeholder.com/180x120/FFD700/000000?text=Фото" alt="Фотосессия">
+          <p>Фотосессии</p>
+        </div>
+        <div class="item">
+          <img src="https://via.placeholder.com/180x120/2e8b57/ffffff?text=Корпоратив" alt="Корпоратив">
+          <p>Корпоративы</p>
+        </div>
+        <div class="item">
+          <img src="https://via.placeholder.com/180x120/e91e63/ffffff?text=Новый+Год" alt="Новый год">
+          <p>Новогодние вечеринки</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Что вы делаете vs Что делаем мы -->
+    <section class="comparison">
+      <h2>Как это работает</h2>
+      <div class="comparison-grid">
+        <div class="col">
+          <h3>Вы делаете</h3>
+          <ul>
+            <li>Добавляете декор с фото и описанием</li>
+            <li>Указываете цену и сроки аренды</li>
+            <li>Подтверждаете бронирование</li>
+            <li>Передаёте предмет арендатору</li>
+            <li>Принимаете обратно после использования</li>
+          </ul>
+        </div>
+        <div class="col">
+          <h3>Мы берём на себя</h3>
+          <ul>
+            <li>Показ вашего декора 10 000+ пользователям</li>
+            <li>Организацию бронирования и оплаты</li>
+            <li>Автоматическую генерацию и подпись договора</li>
+            <li>Блокировку залога и предоплаты</li>
+            <li>Поддержку при спорах и возврате</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Договор -->
+    <section class="contract">
+      <h2>Договор подписан автоматически</h2>
+      <p>При оформлении заказа между вами и покупателем автоматически создаётся юридически значимый электронный договор аренды. Подписание происходит при нажатии "Подтвердить бронь".</p>
+      <p><small>Документ хранится в личном кабинете и может быть скачан в PDF.</small></p>
+    </section>
+
+    <!-- CTA -->
+    <section class="cta-section" id="register">
+      <h2>Готовы начать зарабатывать?</h2>
+      <p>Зарегистрируйтесь — и уже через 3 дня начните получать заказы</p>
+      <a href="https://forms.yandex.ru/surveys/ваша-ссылка/" class="btn-primary" target="_blank">Стать продавцом</a>
+    </section>
+
+    <!-- Подвал -->
+    <footer class="footer">
+      <p>&copy; 2025 Arendix. Маркетплейс аренды декора.</p>
+      <p><a href="mailto:partner@arendix.ru">partner@arendix.ru</a> | <a href="/help">Центр поддержки</a></p>
+    </footer>
+
+  </div>
+
+</body>
+</html>

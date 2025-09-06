@@ -51,7 +51,7 @@ const createReview = async (req, res) => {
 
     // Проверяем, не оставлял ли уже отзыв
     const existingReview = await query(`
-      SELECT id FROM reviews_new 
+      SELECT id FROM reviews 
       WHERE booking_id = $1 AND reviewer_id = $2 AND reviewed_id = $3
     `, [bookingId, reviewerId, reviewedId]);
 
@@ -64,7 +64,7 @@ const createReview = async (req, res) => {
 
     // Создаем отзыв
     const reviewResult = await query(`
-      INSERT INTO reviews_new (
+      INSERT INTO reviews (
         booking_id, reviewer_id, reviewed_id, 
         rating, punctuality_rating, quality_rating, comment
       )
@@ -118,7 +118,7 @@ const getUserReviews = async (req, res) => {
         SELECT r.*, b.status as booking_status, p.title as product_title,
                reviewed.first_name as reviewed_first_name, reviewed.last_name as reviewed_last_name,
                reviewed.email as reviewed_email, reviewed.role as reviewed_role
-        FROM reviews_new r
+        FROM reviews r
         JOIN bookings b ON r.booking_id = b.id
         JOIN products p ON b.product_id = p.id
         JOIN users reviewed ON r.reviewed_id = reviewed.id
@@ -131,7 +131,7 @@ const getUserReviews = async (req, res) => {
         SELECT r.*, b.status as booking_status, p.title as product_title,
                reviewer.first_name as reviewer_first_name, reviewer.last_name as reviewer_last_name,
                reviewer.email as reviewer_email, reviewer.role as reviewer_role
-        FROM reviews_new r
+        FROM reviews r
         JOIN bookings b ON r.booking_id = b.id
         JOIN products p ON b.product_id = p.id
         JOIN users reviewer ON r.reviewer_id = reviewer.id
@@ -238,7 +238,7 @@ const getUserReviewStats = async (req, res) => {
         COUNT(CASE WHEN rating = 1 THEN 1 END) as one_star_count,
         ROUND(AVG(punctuality_rating)::numeric, 2) as average_punctuality,
         ROUND(AVG(quality_rating)::numeric, 2) as average_quality
-      FROM reviews_new
+      FROM reviews
       WHERE reviewed_id = $1
     `, [userId]);
 
@@ -248,7 +248,7 @@ const getUserReviewStats = async (req, res) => {
         DATE_TRUNC('month', created_at) as month,
         COUNT(*) as reviews_count,
         ROUND(AVG(rating)::numeric, 2) as average_rating
-      FROM reviews_new
+      FROM reviews
       WHERE reviewed_id = $1 
         AND created_at >= NOW() - INTERVAL '12 months'
       GROUP BY DATE_TRUNC('month', created_at)
@@ -301,7 +301,7 @@ const getUserPublicReviews = async (req, res) => {
              p.title as product_title,
              reviewer.first_name as reviewer_first_name, reviewer.last_name as reviewer_last_name,
              reviewer.role as reviewer_role
-      FROM reviews_new r
+      FROM reviews r
       JOIN bookings b ON r.booking_id = b.id
       JOIN products p ON b.product_id = p.id
       JOIN users reviewer ON r.reviewer_id = reviewer.id
@@ -313,7 +313,7 @@ const getUserPublicReviews = async (req, res) => {
     // Получаем общее количество отзывов
     const countResult = await query(`
       SELECT COUNT(*) as total
-      FROM reviews_new
+      FROM reviews
       WHERE reviewed_id = $1
     `, [userId]);
 
@@ -355,7 +355,7 @@ const getProductReviews = async (req, res) => {
       SELECT r.id, r.rating, r.punctuality_rating, r.quality_rating, r.comment, r.created_at,
              reviewer.first_name as reviewer_first_name, reviewer.last_name as reviewer_last_name,
              reviewer.role as reviewer_role
-      FROM reviews_new r
+      FROM reviews r
       JOIN bookings b ON r.booking_id = b.id
       JOIN users reviewer ON r.reviewer_id = reviewer.id
       WHERE b.product_id = $1
@@ -366,7 +366,7 @@ const getProductReviews = async (req, res) => {
     // Получаем общее количество отзывов
     const countResult = await query(`
       SELECT COUNT(*) as total
-      FROM reviews_new r
+      FROM reviews r
       JOIN bookings b ON r.booking_id = b.id
       WHERE b.product_id = $1
     `, [productId]);
@@ -446,7 +446,7 @@ const createReviewForProduct = async (req, res) => {
 
     // Проверяем, не оставлял ли уже отзыв для этого бронирования
     const existingReview = await query(`
-      SELECT id FROM reviews_new 
+      SELECT id FROM reviews 
       WHERE booking_id = $1 AND reviewer_id = $2 AND reviewed_id = $3
     `, [bookingId, reviewerId, reviewedId]);
 
@@ -459,7 +459,7 @@ const createReviewForProduct = async (req, res) => {
 
     // Создаем отзыв
     const reviewResult = await query(`
-      INSERT INTO reviews_new (
+      INSERT INTO reviews (
         booking_id, reviewer_id, reviewed_id, 
         rating, punctuality_rating, quality_rating, comment
       )
@@ -496,7 +496,7 @@ const getUserProductBookings = async (req, res) => {
       SELECT b.id, b.status, b.start_date, b.end_date, b.created_at,
              CASE 
                WHEN EXISTS (
-                 SELECT 1 FROM reviews_new r 
+                 SELECT 1 FROM reviews r 
                  WHERE r.booking_id = b.id AND r.reviewer_id = $2
                ) THEN TRUE 
                ELSE FALSE 

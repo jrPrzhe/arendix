@@ -314,9 +314,9 @@ const ReviewModal = ({
 
   const getReviewTarget = () => {
     if (userRole === 'seller') {
-      return `Клиент: ${booking.client_first_name} ${booking.client_last_name}`;
+      return `Клиент: ${booking.client_store_name || `${booking.client_first_name} ${booking.client_last_name}`}`;
     } else {
-      return `Продавец: ${booking.seller_first_name} ${booking.seller_last_name}`;
+      return `Продавец: ${booking.seller_store_name || `${booking.seller_first_name} ${booking.seller_last_name}`}`;
     }
   };
 

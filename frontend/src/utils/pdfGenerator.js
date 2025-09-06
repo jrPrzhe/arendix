@@ -11,6 +11,17 @@ import html2canvas from 'html2canvas';
 export const generatePDFFromElement = async (element, filename = 'document', options = {}) => {
   try {
     console.log('🔄 Начинаю генерацию PDF...');
+    console.log('📐 Размеры элемента:', {
+      offsetWidth: element.offsetWidth,
+      offsetHeight: element.offsetHeight,
+      scrollWidth: element.scrollWidth,
+      scrollHeight: element.scrollHeight
+    });
+    
+    // Проверяем, что элемент не пустой
+    if (!element || element.offsetWidth === 0 || element.offsetHeight === 0) {
+      throw new Error('Элемент пустой или имеет нулевые размеры');
+    }
     
     const defaultOptions = {
       // Опции для html2canvas
@@ -21,8 +32,8 @@ export const generatePDFFromElement = async (element, filename = 'document', opt
         backgroundColor: '#ffffff',
         scrollX: 0,
         scrollY: 0,
-        width: element.scrollWidth,
-        height: element.scrollHeight
+        width: element.scrollWidth || element.offsetWidth,
+        height: element.scrollHeight || element.offsetHeight
       },
       // Опции для PDF
       pdf: {
@@ -142,6 +153,12 @@ export const generatePDFFromElement = async (element, filename = 'document', opt
 export const generatePDFFromHTML = async (htmlString, filename = 'document', options = {}) => {
   try {
     console.log('🔄 Создаю временный элемент для HTML...');
+    console.log('📄 HTML содержимое:', htmlString.substring(0, 500) + '...');
+    
+    // Проверяем, что HTML не пустой
+    if (!htmlString || htmlString.trim().length === 0) {
+      throw new Error('HTML содержимое пустое');
+    }
     
     // Создаем временный контейнер
     const tempContainer = document.createElement('div');
@@ -152,19 +169,29 @@ export const generatePDFFromHTML = async (htmlString, filename = 'document', opt
       position: 'absolute',
       top: '-9999px',
       left: '-9999px',
-      width: '210mm', // A4 ширина
+      width: '800px', // Фиксированная ширина вместо 210mm
       backgroundColor: '#ffffff',
-      padding: '0',
+      padding: '20px',
       margin: '0',
-      fontFamily: '"Segoe UI", Arial, sans-serif'
+      fontFamily: '"Segoe UI", Arial, sans-serif',
+      lineHeight: '1.6',
+      color: '#333',
+      fontSize: '14px'
     });
     
     // Добавляем в DOM для рендеринга
     document.body.appendChild(tempContainer);
     
     try {
-      // Ждем полной загрузки контента
-      await new Promise(resolve => setTimeout(resolve, 100));
+      // Ждем полной загрузки контента и рендеринга
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      console.log('📐 Размеры контейнера:', {
+        width: tempContainer.offsetWidth,
+        height: tempContainer.offsetHeight,
+        scrollWidth: tempContainer.scrollWidth,
+        scrollHeight: tempContainer.scrollHeight
+      });
       
       // Генерируем PDF
       const pdf = await generatePDFFromElement(tempContainer, filename, options);
@@ -172,7 +199,9 @@ export const generatePDFFromHTML = async (htmlString, filename = 'document', opt
       return pdf;
     } finally {
       // Удаляем временный элемент
-      document.body.removeChild(tempContainer);
+      if (document.body.contains(tempContainer)) {
+        document.body.removeChild(tempContainer);
+      }
     }
     
   } catch (error) {

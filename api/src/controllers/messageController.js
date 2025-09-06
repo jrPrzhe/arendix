@@ -1,4 +1,5 @@
 const { query } = require('../config/database');
+const telegramNotificationService = require('../services/telegramNotificationService');
 
 // Получение списка чатов пользователя
 const getChats = async (req, res) => {
@@ -17,6 +18,8 @@ const getChats = async (req, res) => {
         u.first_name,
         u.last_name,
         u.avatar_url,
+        u.store_name,
+        u.role,
         c.updated_at as last_activity,
         (
           SELECT COUNT(*) 
@@ -76,6 +79,7 @@ const getChats = async (req, res) => {
 const getMessages = async (req, res) => {
   try {
     console.log('🔍 Получение сообщений...');
+    console.log('📋 Параметры запроса:', { chatId: req.params.chatId, userId: req.user.id });
     const { chatId } = req.params; // Теперь это ID чата
     const userId = req.user.id;
 
@@ -93,6 +97,7 @@ const getMessages = async (req, res) => {
     }
 
     // Получаем все сообщения в чате
+    console.log('🔍 Выполняем запрос сообщений для чата:', chatId);
     const messagesResult = await query(`
       SELECT 
         m.id,
@@ -119,6 +124,9 @@ const getMessages = async (req, res) => {
     `, [chatId]);
 
     console.log('✅ Сообщения получены:', messagesResult.rows.length);
+    if (messagesResult.rows.length > 0) {
+      console.log('📋 Первое сообщение:', messagesResult.rows[0]);
+    }
 
     res.json({
       success: true,
@@ -204,6 +212,15 @@ const sendMessage = async (req, res) => {
     `, [newMessage.id]);
 
     console.log('✅ Сообщение отправлено:', newMessage.id);
+
+    // Отправляем Telegram-уведомление о новом сообщении
+    try {
+      await telegramNotificationService.sendNewMessageNotification(newMessage.id);
+      console.log('✅ Telegram-уведомление о новом сообщении отправлено');
+    } catch (telegramError) {
+      console.error('⚠️ Ошибка отправки Telegram-уведомления:', telegramError);
+      // Не прерываем отправку сообщения из-за ошибки уведомления
+    }
 
     res.status(201).json({
       success: true,
@@ -488,10 +505,135 @@ const getChatLogs = async (req, res) => {
   }
 };
 
+// Отправка сообщения с изображением
+const sendMessageWithImage = async (req, res) => {
+  try {
+    console.log('🔍 Отправка сообщения с изображением...');
+    console.log('📋 Тело запроса:', req.body);
+    console.log('👤 Пользователь:', req.user);
+    console.log('📁 Файл:', req.file);
+    
+    const { message_text, chat_id, message_type = 'image', booking_id } = req.body;
+    const senderId = req.user.id;
+    const imageFile = req.file;
+
+    if (!chat_id) {
+      return res.status(400).json({
+        success: false,
+        error: 'ID чата обязателен'
+      });
+    }
+
+    if (!imageFile && (!message_text || message_text.trim().length === 0)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Необходимо загрузить изображение или указать текст сообщения'
+      });
+    }
+
+    // Проверяем, что пользователь имеет доступ к этому чату
+    const chatCheck = await query(`
+      SELECT user1_id, user2_id FROM chats 
+      WHERE id = $1 AND (user1_id = $2 OR user2_id = $2)
+    `, [chat_id, senderId]);
+
+    if (chatCheck.rows.length === 0) {
+      return res.status(403).json({
+        success: false,
+        error: 'Доступ к чату запрещен'
+      });
+    }
+
+    const chat = chatCheck.rows[0];
+    const receiverId = chat.user1_id === senderId ? chat.user2_id : chat.user1_id;
+
+    // Формируем текст сообщения (если есть изображение, добавляем его путь)
+    let finalMessageText = message_text || '';
+    if (imageFile) {
+      const imagePath = `/uploads/chat-images/${imageFile.filename}`;
+      finalMessageText = finalMessageText ? `${finalMessageText}\n[IMAGE:${imagePath}]` : `[IMAGE:${imagePath}]`;
+    }
+
+    // Создаем сообщение
+    console.log('💾 Сохраняем сообщение в БД:', {
+      chat_id,
+      booking_id,
+      senderId,
+      receiverId,
+      finalMessageText,
+      message_type
+    });
+    
+    const result = await query(`
+      INSERT INTO messages (chat_id, booking_id, sender_id, receiver_id, message_text, message_type)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      RETURNING id, created_at
+    `, [chat_id, booking_id, senderId, receiverId, finalMessageText, message_type]);
+    
+    console.log('✅ Сообщение сохранено в БД:', result.rows[0]);
+
+    const newMessage = result.rows[0];
+
+    // Обновляем время последней активности чата
+    await query(`
+      UPDATE chats SET updated_at = NOW() WHERE id = $1
+    `, [chat_id]);
+
+    // Получаем полную информацию о сообщении
+    const messageInfo = await query(`
+      SELECT 
+        m.id,
+        m.sender_id,
+        m.receiver_id,
+        m.message_text,
+        m.message_type,
+        m.is_read,
+        m.read_at,
+        m.created_at,
+        m.booking_id,
+        p.title as product_title,
+        p.id as product_id,
+        s.first_name as sender_first_name,
+        s.last_name as sender_last_name,
+        s.avatar_url as sender_avatar
+      FROM messages m
+      LEFT JOIN bookings b ON m.booking_id = b.id
+      LEFT JOIN products p ON b.product_id = p.id
+      JOIN users s ON m.sender_id = s.id
+      WHERE m.id = $1
+    `, [newMessage.id]);
+
+    console.log('✅ Сообщение с изображением отправлено:', newMessage.id);
+
+    // Отправляем Telegram-уведомление о новом сообщении
+    try {
+      await telegramNotificationService.sendNewMessageNotification(newMessage.id);
+      console.log('✅ Telegram-уведомление о новом сообщении с изображением отправлено');
+    } catch (telegramError) {
+      console.error('⚠️ Ошибка отправки Telegram-уведомления:', telegramError);
+      // Не прерываем отправку сообщения из-за ошибки уведомления
+    }
+
+    res.status(201).json({
+      success: true,
+      message: messageInfo.rows[0],
+      image_url: imageFile ? `/uploads/chat-images/${imageFile.filename}` : null
+    });
+
+  } catch (error) {
+    console.error('❌ Ошибка отправки сообщения с изображением:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Ошибка отправки сообщения с изображением'
+    });
+  }
+};
+
 module.exports = {
   getChats,
   getMessages,
   sendMessage,
+  sendMessageWithImage,
   getUnreadCount,
   markAsRead,
   initiateChat,

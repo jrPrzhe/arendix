@@ -92,3 +92,47 @@ if (require.main === module) {
 }
 
 module.exports = { addQuantityFields };
+
+// --- Dimensions extension: category fields table and product columns ---
+async function extendDimensions() {
+  try {
+    console.log('🔄 Расширение схемы: габариты категорий и колонки products...');
+    await query(`
+      CREATE TABLE IF NOT EXISTS category_dimension_fields (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        category_id UUID NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+        field_key VARCHAR(50) NOT NULL,
+        label VARCHAR(100) NOT NULL,
+        unit VARCHAR(20) DEFAULT 'см',
+        required BOOLEAN DEFAULT false,
+        sort_order INTEGER DEFAULT 0,
+        UNIQUE(category_id, field_key)
+      )
+    `);
+
+    await query(`
+      DO $$
+      BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM information_schema.columns 
+          WHERE table_name='products' AND column_name='dimensions'
+        ) THEN
+          ALTER TABLE products ADD COLUMN dimensions TEXT;
+        END IF;
+        IF NOT EXISTS (
+          SELECT 1 FROM information_schema.columns 
+          WHERE table_name='products' AND column_name='weight'
+        ) THEN
+          ALTER TABLE products ADD COLUMN weight DECIMAL(8,2);
+        END IF;
+      END$$;
+    `);
+
+    console.log('✅ Расширение схемы для габаритов применено');
+  } catch (e) {
+    console.error('❌ Ошибка расширения схемы габаритов:', e);
+    throw e;
+  }
+}
+
+module.exports.extendDimensions = extendDimensions;
